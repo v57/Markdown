@@ -363,7 +363,12 @@
     private func reflowTablesIfNeeded() {
       guard !tableWidths.isEmpty, !isReflowingTables else { return }
       let now = MarkdownParser.overflowingTables(tableWidths, availableWidth: availableTableWidth)
-      guard now != overflowingTables else { return }
+      // The same tables overflow, at another width: their wrapped columns are fitted again, off the main thread (a
+      // window being resized asks at every step).
+      guard now != overflowingTables else {
+        if !now.isEmpty { restyleInBackground() }
+        return
+      }
       isReflowingTables = true
       defer { isReflowingTables = false }
       reapplyMarkdown()
@@ -571,6 +576,14 @@
           return
         }
       }
+      // The caret moved into a wrapped table (by the keyboard; a click is handled where it lands): the row's text is
+      // not drawn where its glyphs are, so the table shows its source to be edited.
+      if newSelection.length == 0, lm.isInWrappedTableRow(newSelection.location),
+        let ordinal = tableOrdinal(at: newSelection.location)
+      {
+        setTableMode(source: true, ordinal: ordinal)
+        return
+      }
       // Visibility changes for BOTH the old and new caret positions: an inline
       // command's delimiters show/hide as the caret enters/leaves its span, and
       // line-level commands as the caret moves between lines.
@@ -736,6 +749,11 @@
       }
       // A viewer has no source modes and no checkboxes to toggle.
       if isReadOnly {
+        // A link in a wrapped table cell is drawn away from its glyphs: found by where the cell's text is.
+        if let url = (layoutManager as? EditorLayoutManager)?.tableLink(at: point, origin: textContainerOrigin) {
+          _ = textView(self, clickedOnLink: url, at: 0)
+          return
+        }
         super.mouseDown(with: event)
         return
       }

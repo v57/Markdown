@@ -123,22 +123,27 @@
       #expect(inner?.absoluteString == "https://b.com")
     }
 
-    /// A grid table wider than the container falls back to raw markdown (pipes
-    /// visible), and returns to the grid when the editor is widened.
-    @Test func tooWideTableFallsBackToRawAndRecovers() {
+    /// A grid table wider than the container wraps its cells in fitted columns, falls back to raw markdown (pipes
+    /// visible) where there is no room for the columns, and returns to the plain grid when the editor is widened.
+    @Test func tooWideTableWrapsOrFallsBackToRawAndRecovers() {
       let md = "| a | b |\n|---|---|\n| long cell content that is quite wide | 12345 |"
       let narrow = MarkdownParser.parse(md, maxTableWidth: 100)
       #expect(narrow.attributed.attribute(.markdownTableGrid, at: 0, effectiveRange: nil) == nil)
       #expect(narrow.attributed.attribute(.markdownSyntax, at: 0, effectiveRange: nil) == nil)
       #expect(narrow.attributed.attribute(.markdownTableOrdinal, at: 0, effectiveRange: nil) != nil)
+      let wrapped = MarkdownParser.parse(md, maxTableWidth: 240)
+      #expect(wrapped.attributed.attribute(.markdownTableGrid, at: 0, effectiveRange: nil) != nil)
+      #expect(wrapped.attributed.attribute(.markdownTableRow, at: 0, effectiveRange: nil) != nil)
       let wide = MarkdownParser.parse(md, maxTableWidth: 2000)
       #expect(wide.attributed.attribute(.markdownTableGrid, at: 0, effectiveRange: nil) != nil)
+      #expect(wide.attributed.attribute(.markdownTableRow, at: 0, effectiveRange: nil) == nil)
 
-      let (window, tv) = hostedEditor(md, width: 220)
+      let (window, tv) = hostedEditor(md, width: 320)
       defer { _ = window }
-      #expect(tv.textStorage?.attribute(.markdownTableGrid, at: 0, effectiveRange: nil) == nil)
+      #expect(tv.textStorage?.attribute(.markdownTableRow, at: 0, effectiveRange: nil) != nil)
       tv.setFrameSize(NSSize(width: 1200, height: tv.frame.height))
       #expect(tv.textStorage?.attribute(.markdownTableGrid, at: 0, effectiveRange: nil) != nil)
+      #expect(tv.textStorage?.attribute(.markdownTableRow, at: 0, effectiveRange: nil) == nil)
     }
 
     /// Code colors follow the VIEW's appearance, not the app's.

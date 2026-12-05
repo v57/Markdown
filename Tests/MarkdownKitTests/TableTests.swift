@@ -100,6 +100,131 @@
       return (value as? [NSNumber])?.map { CGFloat($0.doubleValue) } ?? []
     }
 
+    // MARK: - Wrapped tables (too wide for a grid of one-line rows)
+
+    private let wideTable =
+      "| Date | Where | Notes |\n| --- | --- | --- |\n"
+      + "| 2026-12-02 | https://example.com/jobs/1234567890 | A long note that goes on and on, well past what one line "
+      + "of a narrow editor can hold, so that its cell has to wrap |\n| 2026-12-04 | short | **bold** note |\n"
+
+    @Test func fittedWidthsKeepWordsAndFillTheRoom() {
+      // Everything fits: the natural widths.
+      #expect(MarkdownTableCells.fittedWidths(natural: [50, 80], minimum: [50, 40], available: 200) == [50, 80])
+      // Too wide: each column keeps its longest word, the rest goes where more is asked for.
+      let fitted = MarkdownTableCells.fittedWidths(natural: [80, 300, 900], minimum: [80, 120, 60], available: 500)
+      #expect(fitted[0] >= 80)
+      #expect(fitted[1] >= 120)
+      #expect(fitted[2] > fitted[1])
+      #expect(fitted.reduce(0, +) <= 500)
+      // No room even for the words: shrunk in proportion, never past the room.
+      let squeezed = MarkdownTableCells.fittedWidths(natural: [400, 400], minimum: [300, 300], available: 200)
+      #expect(squeezed.reduce(0, +) <= 200)
+    }
+
+    @Test func wideTableWrapsInsideTheEditor() {
+      let parsed = MarkdownParser.parse(wideTable, maxTableWidth: 420)
+      // Verbatim: the same characters, only attributes.
+      #expect(parsed.attributed.string == wideTable)
+      let xs = gridXs(parsed.attributed)
+      #expect(xs.count == 4)
+      #expect((xs.last ?? 9999) <= 420.5)
+      // The natural width is still reported, so the editor knows when the table fits again.
+      #expect((parsed.tableWidths[0] ?? 0) > 420)
+      let header = parsed.attributed.attribute(.markdownTableRow, at: 0, effectiveRange: nil) as? MarkdownTableRow
+      let first = parsed.attributed.attribute(
+        .markdownTableRow, at: lineStart(wideTable, 2), effectiveRange: nil) as? MarkdownTableRow
+      let second = parsed.attributed.attribute(
+        .markdownTableRow, at: lineStart(wideTable, 3), effectiveRange: nil) as? MarkdownTableRow
+      #expect(header?.index == 0)
+      #expect(first?.index == 1)
+      #expect(second?.index == 2)
+      // The long note wraps: its row is taller than the short one.
+      #expect((first?.height ?? 0) > (second?.height ?? 0))
+      // The separator row is no row of cells.
+      #expect(parsed.attributed.attribute(.markdownTableRow, at: lineStart(wideTable, 1), effectiveRange: nil) == nil)
+      // A link is clickable only where its cell is drawn.
+      let link = (wideTable as NSString).range(of: "https://example.com").location
+      #expect(parsed.attributed.attribute(.link, at: link, effectiveRange: nil) == nil)
+      #expect(parsed.attributed.attribute(.markdownTableLink, at: link, effectiveRange: nil) != nil)
+    }
+
+    @Test func wrappedRowIsOneLineAsTallAsItsCells() {
+      let storage = NSTextStorage(attributedString: MarkdownParser.parse(wideTable, maxTableWidth: 420).attributed)
+      let lm = EditorLayoutManager()
+      storage.addLayoutManager(lm)
+      let delegate = FragmentDelegate()
+      lm.delegate = delegate
+      let container = NSTextContainer(size: NSSize(width: 420, height: 4000))
+      container.lineFragmentPadding = 0
+      lm.addTextContainer(container)
+      lm.ensureLayout(for: container)
+      let start = lineStart(wideTable, 2)
+      let row = storage.attribute(.markdownTableRow, at: start, effectiveRange: nil) as? MarkdownTableRow
+      var fragmentRange = NSRange()
+      let rect = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: start), effectiveRange: &fragmentRange)
+      #expect(abs(rect.height - (row?.height ?? 0)) < 0.5)
+      // The whole row is that one fragment: the next fragment starts on the next row.
+      let next = lm.characterIndexForGlyph(at: NSMaxRange(fragmentRange))
+      #expect(next == lineStart(wideTable, 3))
+    }
+
+    @Test func wrappedLinkIsFoundWhereItsCellIsDrawn() {
+      let storage = NSTextStorage(attributedString: MarkdownParser.parse(wideTable, maxTableWidth: 420).attributed)
+      let lm = EditorLayoutManager()
+      storage.addLayoutManager(lm)
+      let delegate = FragmentDelegate()
+      lm.delegate = delegate
+      let container = NSTextContainer(size: NSSize(width: 420, height: 4000))
+      container.lineFragmentPadding = 0
+      lm.addTextContainer(container)
+      lm.ensureLayout(for: container)
+      let start = lineStart(wideTable, 2)
+      guard let row = storage.attribute(.markdownTableRow, at: start, effectiveRange: nil) as? MarkdownTableRow else {
+        Issue.record("no wrapped row")
+        return
+      }
+      let rect = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: start), effectiveRange: nil)
+      let origin = CGPoint(x: 10, y: 20)
+      let top = origin.y + rect.minY + MarkdownTableCells.rowPadding + 4
+      // On the URL's first letters, in the second column.
+      let onLink = lm.tableLink(at: CGPoint(x: origin.x + row.columns[1] + 6, y: top), origin: origin)
+      #expect(onLink?.host == "example.com")
+      // On the note beside it, and on the date: no link, although the row's undrawn glyphs run under both.
+      #expect(lm.tableLink(at: CGPoint(x: origin.x + row.columns[2] + 6, y: top), origin: origin) == nil)
+      #expect(lm.tableLink(at: CGPoint(x: origin.x + row.columns[0] + 6, y: top), origin: origin) == nil)
+      // Outside the table.
+      #expect(lm.tableLink(at: CGPoint(x: origin.x + 6, y: origin.y + 3000), origin: origin) == nil)
+    }
+
+    @Test func wrappedCellDropsHiddenMarks() {
+      let parsed = MarkdownParser.parse(wideTable, maxTableWidth: 420)
+      let bold = (wideTable as NSString).range(of: "**bold** note")
+      let cell = MarkdownTableCells.displayString(bold, in: parsed.attributed)
+      #expect(cell.string == "bold note")
+    }
+
+    @Test func tableWithAnImageStaysRawWhenTooWide() {
+      let md =
+        "| a | b |\n|---|---|\n| ![alt](https://example.com/a.png) | a long cell that makes this table far "
+        + "too wide for a narrow editor to show as a grid |\n"
+      let parsed = MarkdownParser.parse(md, maxTableWidth: 300)
+      #expect(parsed.attributed.attribute(.markdownTableGrid, at: 0, effectiveRange: nil) == nil)
+      #expect(parsed.attributed.attribute(.markdownTableRow, at: 0, effectiveRange: nil) == nil)
+    }
+
+    /// Routes line fragments through the layout manager's own adjustment, as the text views do.
+    private final class FragmentDelegate: NSObject, NSLayoutManagerDelegate {
+      func layoutManager(
+        _ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange
+      ) -> Bool {
+        (layoutManager as? EditorLayoutManager)?.adjustLineFragment(
+          &lineFragmentRect.pointee, usedRect: &lineFragmentUsedRect.pointee,
+          baselineOffset: &baselineOffset.pointee, glyphRange: glyphRange) ?? false
+      }
+    }
+
     // MARK: - Pure geometry
 
     @Test func columnModelGeometry() {

@@ -1024,6 +1024,7 @@ open class EditorLayoutManagerCore: NSLayoutManager {
     var checkboxRanges: [NSRange] = []
     var ruleRanges: [NSRange] = []
     var tableRuleRanges: [(range: NSRange, width: CGFloat)] = []
+    var tableRows: [(start: Int, row: MarkdownTableRow)] = []
     var images: [MarkdownImageSpec] = []
     var i = charRange.location
     let end = NSMaxRange(charRange)
@@ -1033,7 +1034,16 @@ open class EditorLayoutManagerCore: NSLayoutManager {
       if effective.length == 0 { effective = NSRange(location: i, length: 1) }
       let clamped = NSIntersectionRange(effective, charRange)
       if clamped.length > 0 {
-        if attrs[.markdownCheckbox] != nil {
+        if let row = attrs[.markdownTableRow] as? MarkdownTableRow {
+          // A wrapped table row: its glyphs are never drawn; its cells are, once, from the row's first character.
+          var whole = NSRange(location: i, length: 0)
+          _ = storage.attribute(
+            .markdownTableRow, at: i, longestEffectiveRange: &whole,
+            in: NSRange(location: 0, length: storage.length))
+          if NSLocationInRange(whole.location, charRange), tableRows.last?.start != whole.location {
+            tableRows.append((whole.location, row))
+          }
+        } else if attrs[.markdownCheckbox] != nil {
           checkboxRanges.append(clamped)  // never drawn as text
         } else if attrs[.markdownRule] != nil {
           ruleRanges.append(clamped)  // drawn as a line
@@ -1066,7 +1076,76 @@ open class EditorLayoutManagerCore: NSLayoutManager {
     for r in checkboxRanges { drawCheckbox(in: r, at: origin) }
     for r in ruleRanges { drawRule(in: r, at: origin) }
     for r in tableRuleRanges { drawTableRule(in: r.range, tableWidth: r.width, at: origin) }
+    for r in tableRows { drawTableRow(r.row, lineStart: r.start, at: origin) }
     for spec in images { drawImage(spec, at: origin) }
+  }
+
+  // MARK: - Wrapped table rows
+
+  /// Where each cell of a wrapped table row is drawn (drawing coordinates for `origin`), with its text.
+  private func tableRowCells(_ row: MarkdownTableRow, lineStart: Int, at origin: CGPoint)
+    -> (line: CGRect, cells: [(rect: CGRect, text: NSAttributedString)])?
+  {
+    guard let storage = textStorage, lineStart < storage.length else { return nil }
+    let glyph = glyphIndexForCharacter(at: lineStart)
+    let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+    let left = origin.x + (textContainers.first?.lineFragmentPadding ?? 0)
+    let top = origin.y + fragment.minY
+    var cells: [(rect: CGRect, text: NSAttributedString)] = []
+    for (c, cell) in row.cells.enumerated() where cell.length > 0 && c < row.columns.count && c < row.widths.count {
+      let range = NSRange(location: lineStart + cell.location, length: cell.length)
+      guard NSMaxRange(range) <= storage.length else { continue }
+      let text = MarkdownTableCells.displayString(
+        range, in: storage, alignment: c < row.alignments.count ? row.alignments[c] : .left,
+        codeFill: inlineCodeFillColor())
+      let rect = CGRect(
+        x: left + row.columns[c], y: top + MarkdownTableCells.rowPadding, width: row.widths[c],
+        height: row.height - MarkdownTableCells.rowPadding * 2)
+      cells.append((rect, text))
+    }
+    return (CGRect(x: left, y: top, width: row.tableWidth, height: row.height), cells)
+  }
+
+  /// A wrapped table row: each cell's text wrapped in its column, and a hairline above every body row after the first
+  /// (rows of several lines need telling apart; the header has its rule).
+  private func drawTableRow(_ row: MarkdownTableRow, lineStart: Int, at origin: CGPoint) {
+    guard let geometry = tableRowCells(row, lineStart: lineStart, at: origin) else { return }
+    if row.index > 1 {
+      let y = geometry.line.minY
+      drawLine(
+        from: CGPoint(x: geometry.line.minX, y: y), to: CGPoint(x: geometry.line.maxX, y: y),
+        width: metrics.tableRuleStrokeWidth / 2, color: tableGridColor())
+    }
+    for cell in geometry.cells { MarkdownTableCells.draw(cell.text, in: cell.rect) }
+  }
+
+  /// The link drawn under `point` in a wrapped table row, if any (`origin` as for drawing): the row's own glyphs are
+  /// not where its text shows, so the text view asks here instead of hit-testing them.
+  public func tableLink(at point: CGPoint, origin: CGPoint) -> URL? {
+    guard let storage = textStorage, let container = textContainers.first, storage.length > 0 else { return nil }
+    let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+    let glyph = glyphIndex(for: local, in: container)
+    guard glyph < numberOfGlyphs, lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).contains(local) else {
+      return nil
+    }
+    let index = characterIndexForGlyph(at: glyph)
+    var whole = NSRange(location: index, length: 0)
+    guard
+      let row = storage.attribute(
+        .markdownTableRow, at: index, longestEffectiveRange: &whole,
+        in: NSRange(location: 0, length: storage.length)) as? MarkdownTableRow,
+      let geometry = tableRowCells(row, lineStart: whole.location, at: origin)
+    else { return nil }
+    for cell in geometry.cells {
+      if let url = MarkdownTableCells.link(in: cell.text, drawnIn: cell.rect, at: point) { return url }
+    }
+    return nil
+  }
+
+  /// Whether `index` is in a wrapped table row.
+  public func isInWrappedTableRow(_ index: Int) -> Bool {
+    guard let storage = textStorage, index >= 0, index < storage.length else { return false }
+    return storage.attribute(.markdownTableRow, at: index, effectiveRange: nil) != nil
   }
 
   // MARK: - Custom element drawing
@@ -1295,6 +1374,13 @@ open class EditorLayoutManagerCore: NSLayoutManager {
     guard let storage = textStorage, glyphRange.length > 0 else { return false }
     let chars = characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
     guard chars.location < storage.length else { return false }
+    // A wrapped table row: one clipped line as tall as its cells, which `drawTableRow` draws.
+    if let row = storage.attribute(.markdownTableRow, at: chars.location, effectiveRange: nil) as? MarkdownTableRow {
+      rect.size.height = row.height
+      usedRect.size.height = row.height
+      usedRect.size.width = min(usedRect.width, rect.width)
+      return true
+    }
     if storage.attribute(.markdownCollapsibleLine, at: chars.location, effectiveRange: nil) != nil,
       !lineContainsCaret(chars.location)
     {

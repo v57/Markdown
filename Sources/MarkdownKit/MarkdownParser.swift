@@ -4,6 +4,12 @@ import CodeHighlighting
 import Foundation
 import Markdown
 
+#if canImport(AppKit)
+  import AppKit
+#elseif canImport(UIKit)
+  import UIKit
+#endif
+
 public struct ParsedMarkdown {
   public let attributed: NSAttributedString
   public let syntaxRanges: [NSRange]
@@ -12,6 +18,8 @@ public struct ParsedMarkdown {
   /// grid pass measured, by ordinal. An editor compares these with its container width
   /// to know when a resize changes which tables fit (see `maxTableWidth`).
   public var tableWidths: [Int: CGFloat] = [:]
+  /// Tables asked to wrap that can't (an image in a cell, no room for the columns): they render raw instead.
+  var unwrappableTables: Set<Int> = []
 }
 
 extension MarkdownParser {
@@ -60,9 +68,11 @@ extension MarkdownParser {
   /// a fully-native `NSAttributedString`.
   ///
   /// `maxTableWidth` is the width available to a table (the container width minus its
-  /// line-fragment padding). A grid table wider than that cannot be drawn — its rows
-  /// would wrap and tear the grid apart — so it renders as RAW markdown instead (pipes
-  /// visible, no grid). `nil` (the default) never falls back.
+  /// line-fragment padding). A grid table wider than that cannot be drawn with its rows
+  /// on one line each — they would wrap and tear the grid apart — so its columns are
+  /// fitted to that width and its cells WRAP inside them (`MarkdownTableRow`). A table
+  /// that can't wrap (an image in a cell, no room for its columns) renders as RAW
+  /// markdown instead (pipes visible, no grid). `nil` (the default) never wraps.
   ///
   /// `resolver` turns the document's relative image sources and link destinations into
   /// absolute URLs (a note resolves against its folder, a GitHub README against its
@@ -75,13 +85,20 @@ extension MarkdownParser {
     resolver: MarkdownURLResolver = .absoluteOnly
   ) -> ParsedMarkdown {
     let first = parse(
-      markdown, style: style, sourceModeTables: sourceModeTables, rawTables: [], resolver: resolver)
+      markdown, style: style, sourceModeTables: sourceModeTables, rawTables: [], wrappedTables: [],
+      tableWidth: nil, resolver: resolver)
     guard let maxTableWidth else { return first }
     let overflowing = Set(first.tableWidths.filter { $0.value > maxTableWidth + 0.5 }.keys)
     guard !overflowing.isEmpty else { return first }
     var fallback = parse(
-      markdown, style: style, sourceModeTables: sourceModeTables, rawTables: overflowing,
-      resolver: resolver)
+      markdown, style: style, sourceModeTables: sourceModeTables, rawTables: [], wrappedTables: overflowing,
+      tableWidth: maxTableWidth, resolver: resolver)
+    let raw = fallback.unwrappableTables
+    if !raw.isEmpty {
+      fallback = parse(
+        markdown, style: style, sourceModeTables: sourceModeTables, rawTables: raw,
+        wrappedTables: overflowing.subtracting(raw), tableWidth: maxTableWidth, resolver: resolver)
+    }
     fallback.tableWidths = first.tableWidths
     return fallback
   }
@@ -96,7 +113,7 @@ extension MarkdownParser {
 
   private static func parse(
     _ markdown: String, style: any MarkdownStyling, sourceModeTables: Set<Int>,
-    rawTables: Set<Int>, resolver: MarkdownURLResolver
+    rawTables: Set<Int>, wrappedTables: Set<Int>, tableWidth: CGFloat?, resolver: MarkdownURLResolver
   ) -> ParsedMarkdown {
     let out = NSMutableAttributedString()
     var syntaxRanges: [NSRange] = []
@@ -586,12 +603,14 @@ extension MarkdownParser {
     // on iOS). The table grid pass runs AFTER this: it needs the real fonts to
     // measure cell widths and to cancel each pipe's advance.
     let native = NSMutableAttributedString(attributedString: MarkdownRenderer.render(out))
-    let tableWidths = applyTableGrid(
-      tables: tables, native: native, ns: ns, lines: lines, style: style)
+    let grid = applyTableGrid(
+      tables: tables, native: native, ns: ns, lines: lines, style: style,
+      wrapped: wrappedTables, availableWidth: tableWidth)
     applyHangingIndents(plans: plans, lines: lines, native: native)
 
     return ParsedMarkdown(
-      attributed: native, syntaxRanges: syntaxRanges, blocks: blocks, tableWidths: tableWidths)
+      attributed: native, syntaxRanges: syntaxRanges, blocks: blocks, tableWidths: grid.widths,
+      unwrappableTables: grid.unwrappable)
   }
 
   // MARK: - AST → Block (test surface; nested lists flattened like the old parser)
@@ -1278,9 +1297,10 @@ extension MarkdownParser {
   private static func applyTableGrid(
     tables: [(table: Table, top: TopBlock, ordinal: Int, isGrid: Bool)],
     native: NSMutableAttributedString, ns: NSString, lines: [LineInfo],
-    style: any MarkdownStyling
-  ) -> [Int: CGFloat] {
+    style: any MarkdownStyling, wrapped: Set<Int>, availableWidth: CGFloat?
+  ) -> (widths: [Int: CGFloat], unwrappable: Set<Int>) {
     var tableWidths: [Int: CGFloat] = [:]
+    var unwrappable: Set<Int> = []
     for entry in tables where entry.isGrid {
       let top = entry.top
       func cellRanges(_ row: Markup) -> [NSRange] {
@@ -1329,9 +1349,43 @@ extension MarkdownParser {
         let needed = headerEnd + Self.tableToggleGap + metrics.tableToggleInset + metrics.tableToggleSize
         trailing = max(0, needed - (width + metrics.tableCellPadding))
       }
-      let model = TableColumnLayout.model(
+      // Too wide for the editor: the columns are fitted to it and the cells wrap inside them. Each column keeps at
+      // least its longest word (up to an even share of the width, so one long URL doesn't starve the others).
+      var fitted: [CGFloat]? = nil
+      if wrapped.contains(entry.ordinal), let availableWidth {
+        let padding = style.metrics.tableCellPadding
+        let room = availableWidth - padding * 2 * CGFloat(columnCount)
+        let firstLine = lines[top.startLine - 1].start
+        let lastLine = lines[min(top.endLine - 1, lines.count - 1)]
+        let block = NSRange(
+          location: firstLine, length: min(lastLine.start + (lastLine.text as NSString).length, ns.length) - firstLine)
+        var hasImage = false
+        snapshot.enumerateAttribute(.markdownImageSpec, in: block) { value, _, stop in
+          if value != nil {
+            hasImage = true
+            stop.pointee = true
+          }
+        }
+        if hasImage || room < MarkdownTableCells.minimumColumnWidth * CGFloat(columnCount) {
+          unwrappable.insert(entry.ordinal)
+          continue
+        }
+        let share = room / CGFloat(columnCount)
+        var words = [CGFloat](repeating: 0, count: columnCount)
+        for cells in rowCells {
+          for c in 0..<min(columnCount, cells.count) {
+            words[c] = max(words[c], longestWordWidth(in: trimmedRange(cells[c], in: ns), ns: ns, snapshot: snapshot))
+          }
+        }
+        fitted = MarkdownTableCells.fittedWidths(
+          natural: widths, minimum: words.map { min($0, share) }, available: room)
+      }
+      let natural = TableColumnLayout.model(
         columnContentWidths: widths, padding: style.metrics.tableCellPadding, trailing: trailing)
-      tableWidths[entry.ordinal] = model.tableWidth
+      let model =
+        fitted.map { TableColumnLayout.model(columnContentWidths: $0, padding: style.metrics.tableCellPadding) }
+        ?? natural
+      tableWidths[entry.ordinal] = natural.tableWidth
 
       // Whole-block range (every line of the table, newlines included) — carries the grid
       // line positions and the ordinal the editor uses to flip this table's mode.
@@ -1383,6 +1437,21 @@ extension MarkdownParser {
             .markdownTableRule, value: NSNumber(value: Double(model.tableWidth)),
             range: NSRange(location: li.start, length: length))
         }
+      }
+
+      if let fitted {
+        wrapRows(
+          rowCells, startLine: top.startLine, widths: fitted, model: model,
+          alignments: (0..<columnCount).map { c -> NSTextAlignment in
+            switch c < alignments.count ? alignments[c] : nil {
+            case .center: .center
+            case .right: .right
+            default: .left
+            }
+          },
+          toggleRoom: Self.tableToggleGap + style.metrics.tableToggleInset + style.metrics.tableToggleSize,
+          native: native, snapshot: snapshot, ns: ns, lines: lines)
+        continue
       }
 
       for (ri, cells) in rowCells.enumerated() {
@@ -1469,7 +1538,82 @@ extension MarkdownParser {
         .markdownTableOrdinal, value: NSNumber(value: entry.ordinal),
         range: NSRange(location: blockStart, length: blockEnd - blockStart))
     }
-    return tableWidths
+    return (tableWidths, unwrappable)
+  }
+
+  /// The widest run of `content` without a space: what a column needs to keep its words whole.
+  private static func longestWordWidth(in content: NSRange, ns: NSString, snapshot: NSAttributedString) -> CGFloat {
+    var widest: CGFloat = 0
+    var start = content.location
+    let end = NSMaxRange(content)
+    var i = start
+    while i <= end {
+      if i == end || ns.character(at: i) == 0x20 || ns.character(at: i) == 0x09 {
+        if i > start {
+          widest = max(
+            widest, TableColumnLayout.measuredWidth(of: NSRange(location: start, length: i - start), in: snapshot))
+        }
+        start = i + 1
+      }
+      i += 1
+    }
+    return widest
+  }
+
+  /// Makes each row of a table too wide for its grid one clipped line as tall as its wrapped cells, with the
+  /// `MarkdownTableRow` the layout manager draws them from. The row's own glyphs are never drawn, so its links move to
+  /// `.markdownTableLink`: a `.link` would be clickable where the undrawn glyphs are.
+  private static func wrapRows(
+    _ rowCells: [[NSRange]], startLine: Int, widths: [CGFloat], model: TableColumnLayout.Model,
+    alignments: [NSTextAlignment], toggleRoom: CGFloat, native: NSMutableAttributedString,
+    snapshot: NSAttributedString, ns: NSString, lines: [LineInfo]
+  ) {
+    for (ri, cells) in rowCells.enumerated() {
+      let lineIndex = startLine - 1 + (ri == 0 ? 0 : ri + 1)
+      guard lineIndex < lines.count else { continue }
+      let line = lines[lineIndex]
+      let rowStart = line.start
+      let rowEnd = min(rowStart + (line.text as NSString).length, ns.length)
+      guard rowEnd > rowStart else { continue }
+      // The header leaves its trailing end to the grid ⇄ source toggle.
+      var rowWidths = widths
+      if ri == 0, let last = rowWidths.indices.last, rowWidths[last] - toggleRoom >= MarkdownTableCells.minimumColumnWidth {
+        rowWidths[last] -= toggleRoom
+      }
+      var relative: [NSRange] = []
+      var height: CGFloat = 0
+      if let font = snapshot.attribute(.font, at: rowStart, effectiveRange: nil) as? PlatformFont {
+        height = MarkdownTableCells.height(of: NSAttributedString(string: "Ag", attributes: [.font: font]), width: 1000)
+      }
+      for c in widths.indices {
+        let content = c < cells.count ? trimmedRange(cells[c], in: ns) : NSRange(location: 0, length: 0)
+        guard content.length > 0, content.location >= rowStart, NSMaxRange(content) <= rowEnd else {
+          relative.append(NSRange(location: 0, length: 0))
+          continue
+        }
+        relative.append(NSRange(location: content.location - rowStart, length: content.length))
+        let cell = MarkdownTableCells.displayString(content, in: snapshot, alignment: alignments[c])
+        height = max(height, MarkdownTableCells.height(of: cell, width: rowWidths[c]))
+      }
+      let row = MarkdownTableRow(
+        index: ri, cells: relative, columns: model.contentTargets, widths: rowWidths, alignments: alignments,
+        height: height + MarkdownTableCells.rowPadding * 2, tableWidth: model.tableWidth)
+      let lineRange = NSRange(location: rowStart, length: rowEnd - rowStart)
+      native.addAttribute(.markdownTableRow, value: row, range: lineRange)
+      snapshot.enumerateAttribute(.link, in: lineRange) { value, range, _ in
+        guard let value else { return }
+        native.removeAttribute(.link, range: range)
+        native.addAttribute(.markdownTableLink, value: value, range: range)
+      }
+      let paragraphRange = NSRange(
+        location: rowStart, length: min(rowEnd + (line.hasNewline ? 1 : 0), ns.length) - rowStart)
+      if let style = (native.attribute(.paragraphStyle, at: rowStart, effectiveRange: nil) as? NSParagraphStyle)?
+        .mutableCopy() as? NSMutableParagraphStyle
+      {
+        style.lineBreakMode = .byClipping
+        native.addAttribute(.paragraphStyle, value: style, range: paragraphRange)
+      }
+    }
   }
 
   // MARK: - List hanging indents (measured from the drawn marker)

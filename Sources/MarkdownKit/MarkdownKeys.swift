@@ -75,4 +75,10 @@ extension NSAttributedString.Key {
   /// characters are hidden syntax; the layout manager draws a rule across the table
   /// instead. Value is an `NSNumber`: the table's width in points.
   public static let markdownTableRule = NSAttributedString.Key("MarkdownTableRule")
+  /// A row of a table too wide for its grid, over the row's line (without its newline): a `MarkdownTableRow` with
+  /// the cells the layout manager draws wrapped in their columns. The line's own glyphs are never drawn.
+  public static let markdownTableRow = NSAttributedString.Key("MarkdownTableRow")
+  /// A link in a wrapped table row (`markdownTableRow`), in place of `.link`: its URL, opened by a click on the drawn
+  /// cell text, not on the row's undrawn glyphs.
+  public static let markdownTableLink = NSAttributedString.Key("MarkdownTableLink")
 }

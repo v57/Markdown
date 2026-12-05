@@ -94,7 +94,7 @@ extension MarkdownRestyler {
   private static let spanKeys: [NSAttributedString.Key] = [
     .markdownSyntax, .markdownLineCommand, .markdownCommandSpan, .markdownCheckbox, .markdownBullet,
     .markdownListMarker, .markdownImage, .markdownImageSpec, .markdownGlyphSubstitute, .markdownRule,
-    .markdownCollapsibleLine, .link, .kern, .attachment,
+    .markdownCollapsibleLine, .link, .kern, .attachment, .markdownTableRow, .markdownTableLink,
   ]
 
   /// The attributes text typed at `location` takes while its parse runs in the background: the preceding character's
