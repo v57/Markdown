@@ -188,7 +188,7 @@ struct DocumentView: View {
           }
           .padding(8)
         }
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
           // Under the page's bars: the text scrolls under them, inset by them.
           GeometryReader { proxy in
             editor(file: file, text: text)
@@ -341,6 +341,9 @@ struct DocumentView: View {
         .frame(height: 40)
         .kitSurface(.floating, cornerRadius: KitMetrics.radiusCapsule)
         .padding(.bottom, KitMetrics.gutter)
+        // The text scrolls on under the bar, faded as under the toolbar.
+        .padding(.top, KitMetrics.gutter)
+        .kitBarFade(.bottom)
     }
   #endif
 
@@ -357,6 +360,8 @@ struct DocumentView: View {
       .kitSurface(.floating, cornerRadius: KitMetrics.radiusCapsule)
       .padding(.horizontal, KitMetrics.gutter)
       .padding(.bottom, KitMetrics.gutter)
+      .padding(.top, KitMetrics.gutter)
+      .kitBarFade(.bottom)
       .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 

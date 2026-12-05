@@ -29,6 +29,7 @@
     var loadsRemoteImages = false
     var onRemoteImagesBlocked: (@MainActor (Bool) -> Void)?
     var confirmLink: (@MainActor (MarkdownLinkRequest) -> Void)?
+    var barInsets: EdgeInsets?
 
     public init(
       metrics: MarkdownMetrics = .standard,
@@ -59,6 +60,35 @@
       copy.loadsRemoteImages = loads
       copy.onRemoteImagesBlocked = onBlocked
       return copy
+    }
+
+    /// Runs the text under the host's bars: `insets` are their heights (a GeometryReader's `safeAreaInsets` around an
+    /// editor that ignores the safe area). The text starts and ends inside them and scrolls under them; AppKit doesn't
+    /// see SwiftUI's bars, so the host passes them.
+    ///
+    /// ```swift
+    /// GeometryReader { proxy in MarkdownEditorView(text: text).underBars(proxy.safeAreaInsets) }
+    ///   .ignoresSafeArea(.container, edges: .vertical)
+    /// ```
+    public func underBars(_ insets: EdgeInsets) -> Self {
+      var copy = self
+      copy.barInsets = insets
+      return copy
+    }
+
+    /// The bars' heights as the scroll view's insets. What is at the top stays there when the top bar's height changes.
+    @MainActor private func applyBarInsets(_ scroll: NSScrollView) {
+      guard let barInsets else { return }
+      let old = scroll.contentInsets
+      let isSet = !scroll.automaticallyAdjustsContentInsets
+      guard !isSet || abs(old.top - barInsets.top) > 0.5 || abs(old.bottom - barInsets.bottom) > 0.5 else { return }
+      scroll.automaticallyAdjustsContentInsets = false
+      scroll.contentInsets = NSEdgeInsets(top: barInsets.top, left: 0, bottom: barInsets.bottom, right: 0)
+      let clip = scroll.contentView
+      var origin = clip.bounds.origin
+      origin.y -= barInsets.top - (isSet ? old.top : 0)
+      clip.scroll(to: origin)
+      scroll.reflectScrolledClipView(clip)
     }
 
     /// Asks the host before a link that needs the reader's go-ahead opens (`MarkdownLinkPolicy`); the host calls the
@@ -109,6 +139,7 @@
       scroll.autohidesScrollers = true
       scroll.borderType = .noBorder
       scroll.documentView = textView
+      applyBarInsets(scroll)
       scrollToAnchorIfNeeded(textView, coordinator: context.coordinator)
       if startsEditing {
         DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
@@ -123,6 +154,7 @@
     public func updateNSView(_ nsView: NSScrollView, context: Context) {
       guard let textView = context.coordinator.textView else { return }
       configure(textView, coordinator: context.coordinator)
+      applyBarInsets(nsView)
       defer { scrollToAnchorIfNeeded(textView, coordinator: context.coordinator) }
       guard text != context.coordinator.appliedText else { return }
       context.coordinator.appliedText = text

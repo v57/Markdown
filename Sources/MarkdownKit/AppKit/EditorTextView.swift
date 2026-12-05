@@ -463,7 +463,9 @@
       let glyph = markdownLayout.glyphIndexForCharacter(at: char)
       markdownLayout.ensureLayout(forGlyphRange: NSRange(location: 0, length: glyph + 1))
       let rect = markdownLayout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-      scroll(NSPoint(x: 0, y: max(0, rect.minY + textContainerOrigin.y - 8)))
+      // Under a host's top bar (`underBars`) the heading lands below it, not behind it.
+      let top = enclosingScrollView?.contentInsets.top ?? 0
+      scroll(NSPoint(x: 0, y: max(0, rect.minY + textContainerOrigin.y - 8) - top))
       return true
     }
 
