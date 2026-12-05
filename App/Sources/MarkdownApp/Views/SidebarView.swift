@@ -198,13 +198,7 @@ struct SidebarView: View {
   }
 
   private var filesSection: some View {
-    KitSection("Files", meta: String(localized: "opened on their own"), systemImage: "doc.on.doc", hue: .gray) {
-      SidebarRow("Opened Files", systemImage: "doc.on.doc") {
-        Text("\(openedFiles.count)")
-      }
-      .place(.openedFiles)
-      PlaceNotes(item: .openedFiles).kitRowIndent(1)
-    }
+    OpenedFilesSection(files: openedFiles.compactMap { library.url(for: $0) })
   }
 
   private var storageName: LocalizedStringKey { "On My \(KitDevice.name)" }

@@ -40,6 +40,48 @@ struct PlaceNotes: View {
   }
 }
 
+/// The files opened on their own, right in their section: each with its first and second line, pinned first, then
+/// newest first (or by title). Always listed, unlike a place's notes: the section holds nothing else, so it is the
+/// place and no row stands before them.
+struct OpenedFilesSection: View {
+  let files: [URL]
+  @State private var summaries: [NoteSummary]?
+  @Environment(FolderLibrary.self) private var library
+  @Environment(NotePreferences.self) private var preferences
+  @KitStorage(NoteSort.key, store: ScreenshotDemo.settings) private var sortsByTitle = false
+
+  private struct Key: Equatable {
+    var files: [URL]
+    var generation: Int
+    var savedEdits: Int
+  }
+
+  var body: some View {
+    KitSection("Files", meta: String(localized: "opened on their own"), systemImage: "doc.on.doc", hue: .gray) {
+      ForEach(NoteSort.sorted(listed, pinned: preferences.pinned, byTitle: sortsByTitle)) { note in
+        NoteRow(note: note, isPinned: preferences.isPinned(note.url))
+          .draggable(note.url)
+      }
+    }
+    .task(id: Key(files: files, generation: library.generation, savedEdits: library.savedEdits)) {
+      let files = files
+      let loaded = await Task.detached(priority: .userInitiated) { NoteSummaries.load(files) }.value
+      if !Task.isCancelled, summaries != loaded { summaries = loaded }
+    }
+  }
+
+  /// The loaded rows; until then (and for a file added since) the file's name.
+  private var listed: [NoteSummary] {
+    let loaded = (summaries ?? []).filter { files.contains($0.url) }
+    let known = Set(loaded.map(\.url))
+    return loaded
+      + files.filter { !known.contains($0) }.map {
+        NoteSummary(
+          url: $0, modified: .distantPast, title: $0.deletingPathExtension().lastPathComponent, subtitle: nil)
+      }
+  }
+}
+
 /// How the sidebar orders a place's notes: pinned first, then by date edited (newest first) or by title.
 enum NoteSort {
   static let key = "noteListSortsByTitle"
