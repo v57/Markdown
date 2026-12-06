@@ -254,7 +254,7 @@ struct NotesMenu: View {
   }
 }
 
-/// The notes that match the sidebar's search line, above the places while it holds text.
+/// The notes that match the sidebar's search line, below the places while it holds text.
 struct NoteSearchSection: View {
   @Environment(NoteListModel.self) private var model
   @Environment(WindowState.self) private var window
