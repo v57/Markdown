@@ -79,18 +79,19 @@ enum NoteSearch {
     return ([root.name] + inner.split(separator: "/").map(String.init)).joined(separator: " › ")
   }
 
-  /// The first line holding a term, trimmed to about 100 characters around it.
+  /// The first line holding a term as a reader sees it (`NoteSummaries.readable`: no table pipes, heading or list
+  /// markers, emphasis or link syntax), trimmed to about 100 characters around the term.
   nonisolated private static func snippet(
     in text: String, terms: [String], options: String.CompareOptions
   ) -> String? {
     for term in terms {
       guard let range = text.range(of: term, options: options) else { continue }
       let line = text.lineRange(for: range)
-      let lineText = text[line].trimmingCharacters(in: .whitespacesAndNewlines)
+      let lineText = NoteSummaries.readable(String(text[line]).trimmingCharacters(in: .whitespacesAndNewlines))
       guard !lineText.isEmpty else { continue }
-      guard lineText.count > 100,
-        let inLine = lineText.range(of: term, options: options)
-      else { return lineText }
+      guard lineText.count > 100 else { return lineText }
+      // The term may have been syntax (a link's address): the line from its start, then.
+      let inLine = lineText.range(of: term, options: options) ?? lineText.startIndex..<lineText.startIndex
       let start =
         lineText.index(inLine.lowerBound, offsetBy: -40, limitedBy: lineText.startIndex)
         ?? lineText.startIndex

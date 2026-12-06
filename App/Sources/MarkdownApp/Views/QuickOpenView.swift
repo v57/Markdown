@@ -127,7 +127,7 @@ struct QuickOpenView: View {
         entries.append(noteEntry(result.url, section: "Notes", subtitle: result.location))
       }
       for result in results.filter({ !$0.nameMatches }).prefix(6) {
-        let snippet = result.snippet.map { NoteSummaries.plain($0) } ?? result.location
+        let snippet = result.snippet ?? result.location
         entries.append(noteEntry(result.url, section: "Inside Notes", subtitle: snippet, systemImage: "text.alignleft"))
       }
     }

@@ -6,7 +6,8 @@ runs a command without leaving the keyboard.
 ## Search your notes
 
 Type in the sidebar's **Search Notes** field. The **Search** card lists the notes that match, with a snippet and
-where each note is.
+where each note is. The snippet is the first line that matches, as it reads: without Markdown's marks, a table row's
+cells set apart by ·.
 
 - Every word you type must be in the note's name or text. Case and accents don't matter.
 - Search covers the notes folder, connected GitHub repositories, open projects and files you opened on their own.

@@ -103,6 +103,45 @@ enum NoteSummaries {
       .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
   }
 
+  /// A line of Markdown as a reader sees it, for a search result's snippet: a table row's cells apart
+  /// ("| Fri | Tram 28 |" → "Fri · Tram 28"; nothing for its `|---|` line), a heading without its `#`s, then `plain`.
+  nonisolated static func readable(_ line: String) -> String {
+    var text = line.trimmingCharacters(in: .whitespaces)
+    if text.hasPrefix("|") || text.hasSuffix("|") {
+      let cells = tableCells(text)
+      if cells.allSatisfy({ $0.isEmpty || $0.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil }) {
+        return ""
+      }
+      text = cells.filter { !$0.isEmpty }.map(plain).joined(separator: " · ")
+      return text
+    }
+    text = text.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+    text = text.replacingOccurrences(of: #"\s+#+$"#, with: "", options: .regularExpression)
+    return plain(text)
+  }
+
+  /// A table row's cells, trimmed: split at its pipes, an escaped `\|` kept as text.
+  private nonisolated static func tableCells(_ row: String) -> [String] {
+    var cells: [String] = []
+    var cell = ""
+    var escaped = false
+    for character in row {
+      if escaped {
+        cell.append(character)
+        escaped = false
+      } else if character == "\\" {
+        escaped = true
+      } else if character == "|" {
+        cells.append(cell.trimmingCharacters(in: .whitespaces))
+        cell = ""
+      } else {
+        cell.append(character)
+      }
+    }
+    cells.append(cell.trimmingCharacters(in: .whitespaces))
+    return cells
+  }
+
   /// "- [ ] **Ship** the [docs](x)" → "Ship the docs".
   nonisolated static func plain(_ line: String) -> String {
     var text = line
