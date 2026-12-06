@@ -139,7 +139,15 @@ struct DocumentView: View {
         saver.filePresenter = { [notes] in notes.filePresenter }
         actions.willChangeFiles = { [saver] in saver.flush() }
         actions.willCreateNote = { discardEmptyNote() }
-        actions.didCreateNote = { if isEditing { commands.focus() } }
+        // A new note is for writing: in Read mode it opened read-only, with no caret and no keyboard on iPhone.
+        actions.didCreateNote = {
+          if isEditing {
+            commands.focus()
+          } else {
+            isEditing = true
+            DispatchQueue.main.async { commands.focus() }
+          }
+        }
       }
       .onDisappear { saver.flush() }
       #if os(macOS)
