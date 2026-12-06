@@ -266,7 +266,7 @@ struct NoteSearchSection: View {
         systemImage: "magnifyingglass", status: results.isEmpty ? .failed : .idle
       ) {
         ForEach(results) { result in
-          SidebarRow(value: result.url, result.name) { EmptyView() }
+          SidebarRow(value: result.url, result.title) { EmptyView() }
             .subtitle {
               VStack(alignment: .leading, spacing: 1) {
                 if let snippet = result.snippet { Text(snippet).foregroundStyle(.kitSecondary) }
@@ -337,5 +337,35 @@ private struct NoteRow: View {
             .accessibilityLabel("Pinned")
         }
       }
+  }
+}
+
+/// Loads the names the sidebar gives `urls` (`NoteSummaries.titles`: a note's first line, else its file name) into
+/// `titles`, off the main thread, and again when the library reloads or a note is saved: lists of notes that only
+/// know their files (Recent, the welcome, Quick Open) name them as the sidebar does.
+private struct NoteTitlesLoader: ViewModifier {
+  let urls: [URL]
+  @Binding var titles: [URL: String]
+  @Environment(FolderLibrary.self) private var library
+
+  private struct Key: Equatable {
+    var urls: [URL]
+    var generation: Int
+    var savedEdits: Int
+  }
+
+  func body(content: Content) -> some View {
+    content.task(id: Key(urls: urls, generation: library.generation, savedEdits: library.savedEdits)) {
+      let urls = urls
+      let loaded = await Task.detached(priority: .userInitiated) { NoteSummaries.titles(of: urls) }.value
+      if !Task.isCancelled, loaded != titles { titles = loaded }
+    }
+  }
+}
+
+extension View {
+  /// Names `urls` as the sidebar does, in `titles` (see `NoteTitlesLoader`); until loaded a note goes by its file name.
+  func noteTitles(of urls: [URL], into titles: Binding<[URL: String]>) -> some View {
+    modifier(NoteTitlesLoader(urls: urls, titles: titles))
   }
 }

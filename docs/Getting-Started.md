@@ -129,7 +129,8 @@ To show it again, choose **Window ▸ Welcome to Markdown** (⇧⌘1), or open Q
 2. A note named "Untitled" opens with the cursor in it. Start typing.
 3. Markdown saves as you type. You don't need to save.
 
-The sidebar names a note by its first line, and shows its second line under it. A heading, bullet or quote marker at
+The sidebar, the note's title bar, **Recent** and search name a note by its first line, and the sidebar shows its
+second line under it. A heading, bullet or quote marker at
 the start of a line is left out. A note whose first line is empty shows its file name. To change the file's name,
 choose **Rename…** from the note's **More** menu or from its row in the sidebar.
 

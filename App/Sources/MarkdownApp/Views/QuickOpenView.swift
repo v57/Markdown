@@ -27,6 +27,8 @@ struct QuickOpenView: View {
   @State private var query = ""
   @State private var results: [SearchResult] = []
   @State private var isSearching = false
+  /// The recent notes' names, as the sidebar gives them.
+  @State private var titles: [URL: String] = [:]
 
   private struct Entry: Identifiable {
     enum Action { case open(URL), command(QuickOpenCommand) }
@@ -60,6 +62,7 @@ struct QuickOpenView: View {
       }
     }
     .task(id: query) { await search() }
+    .noteTitles(of: recents, into: $titles)
   }
 
   private var hints: [PaletteHint] {
@@ -119,29 +122,36 @@ struct QuickOpenView: View {
     let query = trimmedQuery
     var entries: [Entry] = []
     if query.isEmpty {
-      for url in preferences.existingRecents.prefix(6) {
-        entries.append(noteEntry(url, section: "Recent", subtitle: location(of: url)))
+      for url in recents {
+        entries.append(
+          noteEntry(
+            url, title: titles[url] ?? url.deletingPathExtension().lastPathComponent, section: "Recent",
+            subtitle: location(of: url)))
       }
     } else {
       for result in results.filter(\.nameMatches).prefix(6) {
-        entries.append(noteEntry(result.url, section: "Notes", subtitle: result.location))
+        entries.append(noteEntry(result.url, title: result.title, section: "Notes", subtitle: result.location))
       }
       for result in results.filter({ !$0.nameMatches }).prefix(6) {
         let snippet = result.snippet ?? result.location
-        entries.append(noteEntry(result.url, section: "Inside Notes", subtitle: snippet, systemImage: "text.alignleft"))
+        entries.append(
+          noteEntry(
+            result.url, title: result.title, section: "Inside Notes", subtitle: snippet, systemImage: "text.alignleft"))
       }
     }
     entries += commands(matching: query)
     return entries
   }
 
+  private var recents: [URL] { Array(preferences.existingRecents.prefix(6)) }
+
+  /// A note named `title`: as the sidebar names it, by its first line.
   private func noteEntry(
-    _ url: URL, section: String, subtitle: String, systemImage: String = "doc.text"
+    _ url: URL, title: String, section: String, subtitle: String, systemImage: String = "doc.text"
   ) -> Entry {
     Entry(
-      id: section + url.path, section: section,
-      title: url.deletingPathExtension().lastPathComponent, subtitle: subtitle,
-      systemImage: systemImage, action: .open(url))
+      id: section + url.path, section: section, title: title, subtitle: subtitle, systemImage: systemImage,
+      action: .open(url))
   }
 
   private func commands(matching query: String) -> [Entry] {

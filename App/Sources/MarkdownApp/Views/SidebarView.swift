@@ -710,24 +710,32 @@ private struct RecentNotesSection: View {
   @Environment(Navigator.self) private var navigator
   @Environment(FolderLibrary.self) private var library
   @Environment(WindowState.self) private var window
+  @State private var titles: [URL: String] = [:]
 
   var body: some View {
     // `generation` drops a note deleted or moved away since.
     let _ = library.generation
     let recents = Array(preferences.existingRecents.prefix(5))
-    if !recents.isEmpty, window.searchQuery.isEmpty {
-      KitSection("Recent", systemImage: "clock", hue: .gray) {
-        ForEach(recents, id: \.self) { url in
-          // Names as they are: a note's and its folder's.
-          SidebarRow(
-            FileActions.shownName(url), subtitle: url.deletingLastPathComponent().lastPathComponent,
-            systemImage: "doc.text"
-          )
-          .isCurrent(navigator.selection == url)
-          .action {
-            library.reveal(url, roots: library.builtInRoots)
-            navigator.open(url)
-          }
+    Group {
+      if !recents.isEmpty, window.searchQuery.isEmpty {
+        section(recents)
+      }
+    }
+    .noteTitles(of: recents, into: $titles)
+  }
+
+  private func section(_ recents: [URL]) -> some View {
+    KitSection("Recent", systemImage: "clock", hue: .gray) {
+      ForEach(recents, id: \.self) { url in
+        // A note by the name the place below gives it (its first line), then its folder's.
+        SidebarRow(
+          titles[url] ?? FileActions.shownName(url), subtitle: url.deletingLastPathComponent().lastPathComponent,
+          systemImage: "doc.text"
+        )
+        .isCurrent(navigator.selection == url)
+        .action {
+          library.reveal(url, roots: library.builtInRoots)
+          navigator.open(url)
         }
       }
     }

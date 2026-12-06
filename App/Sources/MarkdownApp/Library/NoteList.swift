@@ -34,6 +34,17 @@ enum NoteSummaries {
     .sorted { $0.modified > $1.modified }
   }
 
+  /// The name the sidebar gives each of `urls`: its first line, else its file name. Reads the files (off the main
+  /// thread).
+  nonisolated static func titles(of urls: [URL]) -> [URL: String] {
+    var titles: [URL: String] = [:]
+    for url in urls {
+      if Task.isCancelled { break }
+      titles[url] = title(for: opening(of: url)) ?? url.deletingPathExtension().lastPathComponent
+    }
+    return titles
+  }
+
   /// Every markdown file under `root` (hidden folders and dependency folders skipped).
   nonisolated static func allNotes(in root: URL) -> [URL] {
     guard

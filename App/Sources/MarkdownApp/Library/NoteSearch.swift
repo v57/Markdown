@@ -7,9 +7,11 @@ struct SearchResult: Identifiable, Hashable {
   let location: String
   /// The first matching line, when the content matched.
   let snippet: String?
+  /// The name the sidebar gives it: its first line, else its file name.
+  let title: String
+  /// Whether a term is in its file name or its title.
   let nameMatches: Bool
   var id: URL { url }
-  var name: String { url.deletingPathExtension().lastPathComponent }
 }
 
 /// Full-text search over the markdown files in the sidebar's folders.
@@ -58,10 +60,13 @@ enum NoteSearch {
             || text?.range(of: $0, options: options) != nil
         }
         guard all else { continue }
-        let nameMatches = terms.contains { name.range(of: $0, options: options) != nil }
+        let title = text.flatMap { NoteSummaries.title(for: String($0.prefix { !$0.isNewline })) } ?? name
+        let nameMatches = terms.contains {
+          name.range(of: $0, options: options) != nil || title.range(of: $0, options: options) != nil
+        }
         let result = SearchResult(
           url: FolderLibrary.canonical(url), location: location(of: url, in: root),
-          snippet: text.flatMap { snippet(in: $0, terms: terms, options: options) },
+          snippet: text.flatMap { snippet(in: $0, terms: terms, options: options) }, title: title,
           nameMatches: nameMatches)
         if nameMatches { byName.append(result) } else { byText.append(result) }
       }

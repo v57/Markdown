@@ -14,6 +14,7 @@ struct WelcomeView: View {
   @Environment(\.modelContext) private var context
   @Query(sort: \SidebarFolder.addedAt) private var folders: [SidebarFolder]
   @KitStorage(NoteFiles.encryptNewNotesKey, store: ScreenshotDemo.settings) private var encryptsNewNotes = true
+  @State private var titles: [URL: String] = [:]
 
   var body: some View {
     KitWelcome(
@@ -30,9 +31,11 @@ struct WelcomeView: View {
         window.perform?(.sampleNotes)
       }
     } recents: {
-      ForEach(Array(preferences.existingRecents.prefix(8)), id: \.self) { url in
+      ForEach(recents, id: \.self) { url in
+        // Named as the sidebar names it: its first line.
         RecentItem(
-          url.deletingPathExtension().lastPathComponent, subtitle: subtitle(for: url), systemImage: "doc.text",
+          titles[url] ?? url.deletingPathExtension().lastPathComponent, subtitle: subtitle(for: url),
+          systemImage: "doc.text",
           id: url.path
         ) {
           library.reveal(url, roots: library.builtInRoots)
@@ -42,7 +45,10 @@ struct WelcomeView: View {
     }
     // New notes are encrypted with the key the v57 apps share (Shell opens them too).
     .options { Toggle("Encrypt new notes", isOn: $encryptsNewNotes) }
+    .noteTitles(of: recents, into: $titles)
   }
+
+  private var recents: [URL] { Array(preferences.existingRecents.prefix(8)) }
 
   private var newNoteDetail: LocalizedStringKey {
     notes.isICloud

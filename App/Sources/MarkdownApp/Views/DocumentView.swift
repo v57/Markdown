@@ -412,15 +412,20 @@ struct DocumentView: View {
     library.root(of: file, roots: roots) != nil
   }
 
-  /// The note's name, or the folder's for its README.
+  /// The note's name as the sidebar gives it (its first line, else its file name: a new note's first line names it,
+  /// though its file stays "Untitled"), or the folder's for its README.
   private var title: String {
     guard case .document(let file, _) = content else { return "" }
-    if file != navigator.selection, FolderLibrary.isDirectory(file.deletingLastPathComponent()),
-      file.deletingPathExtension().lastPathComponent.lowercased() == "readme"
-    {
+    if isFolderReadme(file) {
       return readmeFolder(of: file)?.lastPathComponent ?? file.lastPathComponent
     }
-    return file.deletingPathExtension().lastPathComponent
+    return words.title ?? file.deletingPathExtension().lastPathComponent
+  }
+
+  /// A folder's README, shown because the folder was picked.
+  private func isFolderReadme(_ file: URL) -> Bool {
+    file != navigator.selection && FolderLibrary.isDirectory(file.deletingLastPathComponent())
+      && file.deletingPathExtension().lastPathComponent.lowercased() == "readme"
   }
 
   /// Where the note is: "Projects · Notes", "README.md · v57/website".
@@ -436,7 +441,7 @@ struct DocumentView: View {
     } else {
       place = root?.lastPathComponent ?? folder.lastPathComponent
     }
-    if file != navigator.selection, title != file.deletingPathExtension().lastPathComponent {
+    if isFolderReadme(file), title != file.deletingPathExtension().lastPathComponent {
       return "\(file.lastPathComponent) · \(place)"
     }
     let folderName = folder == root ? nil : folder.lastPathComponent
@@ -737,21 +742,33 @@ private struct SaveFollower: ViewModifier {
   }
 }
 
-/// The open note's word count, after typing pauses (a long note is a lot of text to scan per keystroke). Observable on
-/// its own, so a new count updates only the title.
+/// The open note's word count and its name from its first line (`NoteSummaries.title`), after typing pauses (a long
+/// note is a lot of text to scan per keystroke). Observable on its own, so a new count updates only the title, and a
+/// new first line the bar.
 @Observable private final class WordCounter {
   private(set) var value = 0
+  /// The first line as the sidebar names the note by it; nil when it is empty.
+  private(set) var title: String?
   @ObservationIgnored private var task: Task<Void, Never>?
 
   func count(_ text: String, now: Bool = false) {
     task?.cancel()
+    // A note just opened is named at once, not after the previous one's name for a moment.
+    if now { setTitle(from: text) }
     task = Task {
       if !now { try? await Task.sleep(for: .milliseconds(400)) }
       guard !Task.isCancelled else { return }
+      if !now { setTitle(from: text) }
       let count = await Task.detached(priority: .utility) { Self.words(in: text) }.value
       guard !Task.isCancelled, count != value else { return }
       value = count
     }
+  }
+
+  private func setTitle(from text: String) {
+    let firstLine = text.prefix { !$0.isNewline }
+    let title = NoteSummaries.title(for: String(firstLine))
+    if title != self.title { self.title = title }
   }
 
   nonisolated private static func words(in text: String) -> Int {

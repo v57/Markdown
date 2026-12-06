@@ -21,7 +21,8 @@ Pick a place to list its notes right under it. Pinned notes come first.
 
 Each note shows its first line as its name, and its second line under it. A leading heading, bullet or quote marker
 (`#`, `-`, `>`) is left out, and a long first line is cut at 60 characters. A note whose first line is empty shows its
-file name. Encrypted notes show their lines too, read on this device.
+file name. Encrypted notes show their lines too, read on this device. The note's title bar, **Recent**, the welcome,
+search results and Quick Open name it the same way.
 
 The sidebar's status at the bottom says **iCloud** when your notes sync, or **On This Mac** (iPhone, iPad) when they
 stay on this device.
@@ -53,7 +54,8 @@ in its `.github` and `docs` folders. A link to a folder that has none shows **No
 - In a place with no notes, click or tap the **New Note** row.
 - In Quick Open, type a name and pick **New Note “…”** to make a note with that name.
 
-A new note is named "Untitled", then "Untitled 2" and so on. A new folder is named "New Folder", and Markdown asks
+A new note's file is named "Untitled", then "Untitled 2" and so on; the note goes by its first line once you write one
+("# Groceries" names it "Groceries"). A new folder is named "New Folder", and Markdown asks
 you to rename it at once.
 
 In the notes folder, a new note is encrypted (`.mdenc`) while **Encrypt New Notes** is on. In a GitHub repository or a
