@@ -73,9 +73,9 @@ enum NoteSummaries {
     return String(decoding: data, as: UTF8.self)
   }
 
-  // Shell's NotesStore derives a note's title and subtitle the same way: the first and second physical lines, each
-  // without one leading ATX heading ('#{1,6} '), bullet ('- ', '* ', '+ ') or quote ('> ') marker, the title cut at
-  // 60 characters.
+  // Shell's NotesStore derives a note's title the same way: the first physical line without one leading ATX heading
+  // ('#{1,6} '), bullet ('- ', '* ', '+ ') or quote ('> ') marker, cut at 60 characters. The subtitle, the second
+  // line, is read as a search snippet is.
 
   /// The first line, or nil when it is empty.
   nonisolated static func title(for text: String) -> String? {
@@ -83,11 +83,12 @@ enum NoteSummaries {
     return derived.isEmpty ? nil : String(derived.prefix(60))
   }
 
-  /// The second line, or nil when there is none or it is empty.
+  /// The second line as it reads (`readable`: "- [ ] **Bread**" → "Bread"), or nil when there is none or it is empty.
+  /// Only a leading marker came off before, so a list of tasks showed "[ ] Bread" under its note's name.
   nonisolated static func subtitle(for text: String) -> String? {
     let lines = physicalLines(in: text)
     guard lines.count > 1 else { return nil }
-    let derived = stripMarkdownPrefix(lines[1]).trimmingCharacters(in: .whitespaces)
+    let derived = readable(lines[1]).trimmingCharacters(in: .whitespaces)
     return derived.isEmpty ? nil : derived
   }
 

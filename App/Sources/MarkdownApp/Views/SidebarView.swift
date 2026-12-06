@@ -57,6 +57,9 @@ struct SidebarView: View {
     NotesSidebar(columnVisibility: columnVisibility, compactColumn: $compactColumn, isDeletable: isDeletable) {
       // The window's account, while there is more than Personal.
       VaultAccountPicker(meta: allNotesCount.map { String(localized: "\($0) notes") })
+      // While the search line holds text, its results come first (Recent steps aside then): below the places they
+      // were out of sight on an iPhone, under the keyboard the search line had just brought up.
+      NoteSearchSection()
       RecentNotesSection()
       // A place with many folders keeps its title in view while they scroll by.
       notesSection.kitSticky()
@@ -65,7 +68,6 @@ struct SidebarView: View {
         projectsSection.kitSticky()
       #endif
       if !openedFiles.isEmpty { filesSection }
-      NoteSearchSection()
     } bottomBar: {
       Button("New Note", systemImage: "square.and.pencil") { newNote() }
         .disabled(notes.url == nil)
