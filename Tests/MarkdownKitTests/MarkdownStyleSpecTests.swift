@@ -32,6 +32,25 @@ import Testing
     #expect(code.traits.isEmpty)
   }
 
+  /// iPhone and iPad read at the system's body size: the text and everything sized from it scale together.
+  @Test func metricsScaleToABodySize() {
+    let mac = MarkdownMetrics()
+    let phone = mac.scaled(toBodyFontSize: 17)
+    #expect(phone.bodyFontSize == 17)
+    #expect(phone.headingSizes == [34, 26, 21, 18, 17, 16])
+    #expect(phone.codeFontSize == 18)
+    #expect(phone.inlineCodeFontSize == 16)
+    #expect(phone.listMarkerWidthTask == 31)
+    #expect(phone.checkboxMinSize == 18)
+    // Margins and block spacing stay.
+    #expect(phone.textContainerInsetWidth == mac.textContainerInsetWidth)
+    #expect(phone.bodyParagraphSpacing == mac.bodyParagraphSpacing)
+    #expect(mac.scaled(toBodyFontSize: 13).headingSizes == mac.headingSizes)
+    #if os(macOS)
+      #expect(MarkdownMetrics.standard.bodyFontSize == 13)
+    #endif
+  }
+
   @Test func headingFontsMatchMacOSDefaults() {
     let style = MarkdownStyleSpec.standard
     let h1 = style.headingFont(level: 1)

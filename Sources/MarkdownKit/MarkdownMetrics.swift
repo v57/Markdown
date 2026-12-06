@@ -117,8 +117,40 @@ public struct MarkdownMetrics: Sendable {
 
   public init() {}
 
-  /// The default metrics — matches the original hardcoded values exactly.
-  public static var standard: MarkdownMetrics { MarkdownMetrics() }
+  /// The default metrics. On the Mac the values above (13 pt body text). On iPhone and iPad the body text is the
+  /// system's body size (Dynamic Type, 17 pt by default) and everything sized from the text is scaled with it
+  /// (`scaled(toBodyFontSize:)`): 13 pt was the Mac's size, and it read as fine print on a phone.
+  public static var standard: MarkdownMetrics {
+    #if os(iOS) || os(visionOS)
+      MarkdownMetrics().scaled(toBodyFontSize: UIFont.preferredFont(forTextStyle: .body).pointSize)
+    #else
+      MarkdownMetrics()
+    #endif
+  }
+
+  /// These metrics with body text of `size` points and every value drawn from the text's size scaled by the same
+  /// ratio: the other fonts (headings, code, chrome), the line spacing, list markers and indents, and the checkbox.
+  /// Margins and the spacing around blocks stay as they are.
+  public func scaled(toBodyFontSize size: CGFloat) -> MarkdownMetrics {
+    guard size > 0, size != bodyFontSize else { return self }
+    let ratio = size / bodyFontSize
+    func scale(_ value: CGFloat) -> CGFloat { (value * ratio).rounded() }
+    var m = self
+    m.bodyFontSize = size
+    m.codeFontSize = scale(codeFontSize)
+    m.inlineCodeFontSize = scale(inlineCodeFontSize)
+    m.headingSizes = headingSizes.map(scale)
+    m.chromeFontSize = scale(chromeFontSize)
+    m.bodyLineSpacing = scale(bodyLineSpacing)
+    m.listIndentPerLevel = scale(listIndentPerLevel)
+    m.listMarkerWidthBullet = scale(listMarkerWidthBullet)
+    m.listMarkerWidthOrdered = scale(listMarkerWidthOrdered)
+    m.listMarkerWidthTask = scale(listMarkerWidthTask)
+    m.checkboxMinSize = scale(checkboxMinSize)
+    m.checkboxImageSize = scale(checkboxImageSize)
+    m.tableToggleSize = scale(tableToggleSize)
+    return m
+  }
 
   // MARK: Derived helpers (used by the render path)
 
