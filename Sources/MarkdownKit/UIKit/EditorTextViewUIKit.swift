@@ -361,7 +361,19 @@
     private var isReflowingTables = false
     private var lastLayoutWidth: CGFloat = 0
 
+    /// The side margin at `width`: the metrics' wide margin on an iPad or a wide window, a phone's 20 pt (the
+    /// system's readable margin) when the editor is phone-width, where 48 pt took a fifth of the line and squeezed
+    /// tables into narrow wrapped columns.
+    private func sideInset(at width: CGFloat) -> CGFloat {
+      width < 500 ? min(20, metrics.textContainerInsetWidth) : metrics.textContainerInsetWidth
+    }
+
     public override func layoutSubviews() {
+      let side = sideInset(at: bounds.width)
+      if textContainerInset.left != side {
+        textContainerInset.left = side
+        textContainerInset.right = side
+      }
       super.layoutSubviews()
       if abs(bounds.width - lastLayoutWidth) > 0.5 {
         lastLayoutWidth = bounds.width
