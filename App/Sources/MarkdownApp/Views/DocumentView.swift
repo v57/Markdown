@@ -782,8 +782,12 @@ private struct SaveFollower: ViewModifier {
   nonisolated private static func words(in text: String) -> Int {
     var count = 0
     var inWord = false
-    for scalar in text.unicodeScalars {
-      let isWordCharacter = CharacterSet.alphanumerics.contains(scalar)
+    let scalars = Array(text.unicodeScalars)
+    for (index, scalar) in scalars.enumerated() {
+      // A ticked task's box, "[x]", isn't a word: ticking one changed the count.
+      let isTaskTick = (scalar == "x" || scalar == "X") && index > 0 && index + 1 < scalars.count
+        && scalars[index - 1] == "[" && scalars[index + 1] == "]"
+      let isWordCharacter = !isTaskTick && CharacterSet.alphanumerics.contains(scalar)
       if isWordCharacter, !inWord { count += 1 }
       inWord = isWordCharacter || (inWord && (scalar == "'" || scalar == "’" || scalar == "-"))
     }
