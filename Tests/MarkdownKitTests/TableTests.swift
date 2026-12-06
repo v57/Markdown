@@ -148,6 +148,31 @@
       #expect(parsed.attributed.attribute(.markdownTableLink, at: link, effectiveRange: nil) != nil)
     }
 
+    /// Atlas's module table on an iPhone: `AtlasCore` broke as "AtlasCor / e" inside its column.
+    @Test func wrappedCellKeepsInlineCodeWordsWhole() {
+      let text = """
+        | Module | What it does |
+        |--------|--------------|
+        | `AtlasCore` | Trips, stops and bookings |
+        | `AtlasSync` | Sync through iCloud |
+        | `AtlasMaps` | Offline map tiles |
+        """
+      for width in stride(from: CGFloat(200), through: 400, by: 10) {
+        let parsed = MarkdownParser.parse(text, maxTableWidth: width)
+        for line in 2...4 {
+          let start = lineStart(text, line)
+          guard let row = parsed.attributed.attribute(.markdownTableRow, at: start, effectiveRange: nil) as? MarkdownTableRow
+          else { continue }
+          var cellRange = row.cells[0]
+          cellRange.location += start
+          let cell = MarkdownTableCells.displayString(cellRange, in: parsed.attributed)
+          let one = MarkdownTableCells.height(of: cell, width: .greatestFiniteMagnitude)
+          let wrapped = MarkdownTableCells.height(of: cell, width: row.widths[0])
+          #expect(wrapped <= one, "width \(width), line \(line): \(cell.string) wraps in \(row.widths[0])")
+        }
+      }
+    }
+
     @Test func wrappedRowIsOneLineAsTallAsItsCells() {
       let storage = NSTextStorage(attributedString: MarkdownParser.parse(wideTable, maxTableWidth: 420).attributed)
       let lm = EditorLayoutManager()

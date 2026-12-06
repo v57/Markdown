@@ -145,7 +145,9 @@ public enum MarkdownTableCells {
     if floorTotal >= available {
       return floors.map { floor($0 * available / floorTotal) }
     }
-    let wants = zip(natural, floors).map { $0 - $1 }
+    // A column whose floor is past its natural width (the point added above) wants nothing more; a negative want
+    // took room away from it, and `AtlasCore` broke as "AtlasCor / e" in a column a point too narrow.
+    let wants = zip(natural, floors).map { max($0 - $1, 0) }
     let wantTotal = wants.reduce(0, +)
     guard wantTotal > 0 else { return floors }
     let extra = available - floorTotal
