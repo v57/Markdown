@@ -32,7 +32,7 @@ enum NoteSearch {
     let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
     guard !terms.isEmpty else { return [] }
     let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-    var byName: [SearchResult] = []
+    var byName: [(SearchResult, Int)] = []
     var byText: [SearchResult] = []
     var seen = Set<String>()
     for root in roots {
@@ -68,10 +68,26 @@ enum NoteSearch {
           url: FolderLibrary.canonical(url), location: location(of: url, in: root),
           snippet: text.flatMap { snippet(in: $0, terms: terms, options: options) }, title: title,
           nameMatches: nameMatches)
-        if nameMatches { byName.append(result) } else { byText.append(result) }
+        if nameMatches { byName.append((result, nameRank(title: title, terms: terms, options: options))) } else {
+          byText.append(result)
+        }
       }
     }
-    return byName + byText
+    // The name a reader sees first: "Reading list" for "read" before Atlas, whose file is README.md.
+    let named = byName.enumerated().sorted { ($0.element.1, $0.offset) < ($1.element.1, $1.offset) }
+    return named.map(\.element.0) + byText
+  }
+
+  /// 0 when the title starts with a term, 1 when a word in it does, 2 when it holds one, 3 when only the file name does.
+  nonisolated private static func nameRank(title: String, terms: [String], options: String.CompareOptions) -> Int {
+    var rank = 3
+    for term in terms {
+      guard let range = title.range(of: term, options: options) else { continue }
+      if range.lowerBound == title.startIndex { return 0 }
+      let before = title[title.index(before: range.lowerBound)]
+      rank = min(rank, before.isLetter || before.isNumber ? 2 : 1)
+    }
+    return rank
   }
 
   /// "Notes › Projects" for a file in Notes/Projects.
