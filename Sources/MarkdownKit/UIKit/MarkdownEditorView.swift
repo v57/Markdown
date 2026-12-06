@@ -74,10 +74,16 @@
     /// GeometryReader { proxy in MarkdownEditorView(text: text).underBars(proxy.safeAreaInsets) }
     ///   .ignoresSafeArea(.container, edges: .vertical)
     /// ```
-    public func underBars(_ insets: EdgeInsets) -> Self {
+    ///
+    /// The keyboard is one of the bars: the editor runs under it too, the inset taking it in. The GeometryReader's
+    /// bottom inset counts the keyboard, so an editor that kept out of it (SwiftUI's keyboard avoidance) was inset by
+    /// the keyboard twice: on an iPhone the text had a strip of 86 points between the bars, and UIKit, keeping the
+    /// caret's paragraph in it as the keyboard came and went or a line was typed, scrolled a three-line note's heading
+    /// under the top bar.
+    public func underBars(_ insets: EdgeInsets) -> some View {
       var copy = self
       copy.barInsets = insets
-      return copy
+      return copy.ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     /// Asks the host before a link that needs the reader's go-ahead opens (`MarkdownLinkPolicy`); the host calls the
