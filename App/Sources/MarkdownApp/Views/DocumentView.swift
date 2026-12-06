@@ -178,16 +178,7 @@ struct DocumentView: View {
       )
       .kitAppearDelay()
     case .document(let file, let text):
-      VStack(spacing: 0) {
-        if hasBlockedImages, !imagesAllowed.contains(file) {
-          Banner(
-            "This note's images from the web aren't loaded.",
-            message: "Loading them tells their servers that the note was opened.", systemImage: "photo", hue: .blue
-          ) {
-            Button("Load Images") { imagesAllowed.insert(file) }
-          }
-          .padding(8)
-        }
+      Group {
         #if os(iOS) || os(macOS)
           // Under the page's bars: the text scrolls under them, inset by them.
           GeometryReader { proxy in
@@ -202,6 +193,18 @@ struct DocumentView: View {
             .id(file)
             .onAppear { words.count(text, now: true) }
         #endif
+      }
+      // The note scrolls on under the banner too.
+      .kitEdgeBar(.top) {
+        if hasBlockedImages, !imagesAllowed.contains(file) {
+          Banner(
+            "This note's images from the web aren't loaded.",
+            message: "Loading them tells their servers that the note was opened.", systemImage: "photo", hue: .blue
+          ) {
+            Button("Load Images") { imagesAllowed.insert(file) }
+          }
+          .padding(8)
+        }
       }
     case .noReadme(let folder):
       EmptyState(
