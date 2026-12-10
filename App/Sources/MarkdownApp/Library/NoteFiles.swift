@@ -12,7 +12,9 @@ import VaultKit
 /// merged line by line against the last version this device saw (`NoteConflicts`), and lines both changed stay
 /// in the note between conflict markers.
 enum NoteFiles {
-  nonisolated static let keys: VaultKeyProvider = KeychainKeyProvider()
+  /// The keychain's vault keys, or the process's own in memory once secrets are (`--screenshot-demo`, review builds):
+  /// a demo's encrypted notes never read the user's keys, and an ad-hoc signed demo build never asks for the keychain.
+  nonisolated static let keys: VaultKeyProvider = VaultStore.defaultKeys()
   nonisolated static let bases = NoteBaseCache(keys: keys)
 
   /// Whether new notes in the notes folder start encrypted.
