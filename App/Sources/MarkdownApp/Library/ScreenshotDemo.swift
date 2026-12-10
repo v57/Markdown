@@ -22,6 +22,8 @@ import VaultKit
 ///                            (repeatable); picking one opens it without asking for the folder
 ///   --asks-for-folders       picking a project goes through the open panel as outside the demo (remembered access)
 ///   --keeps-defaults         the demo's defaults last until the next launch (remembered access across launches)
+///   --demo-folder <folder>   the demo's notes are that folder's (`Notes/`, `Atlas Docs/`), used as they are instead of
+///                            the sample notes in the temporary folder (the showcase videos' own notes)
 ///
 /// `dev-screenshots` takes every scene in one launch: the window opens each next scene's arguments in place.
 enum ScreenshotDemo {
@@ -96,7 +98,13 @@ enum ScreenshotDemo {
 
   static func flag(_ option: String) -> Bool { isOn && arguments.contains(option) }
 
-  static let root = FileManager.default.temporaryDirectory.appendingPathComponent("ScreenshotDemo", isDirectory: true)
+  static let root: URL = {
+    if let index = CommandLine.arguments.firstIndex(of: "--demo-folder"), index + 1 < CommandLine.arguments.count {
+      return URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
+    }
+    return FileManager.default.temporaryDirectory.appendingPathComponent("ScreenshotDemo", isDirectory: true)
+  }()
+  static var usesOwnFolder: Bool { CommandLine.arguments.contains("--demo-folder") }
   static var notes: URL { root.appendingPathComponent("Notes", isDirectory: true) }
   static var docs: URL { root.appendingPathComponent("Atlas Docs", isDirectory: true) }
 
@@ -131,6 +139,8 @@ enum ScreenshotDemo {
 
   /// Writes the demo afresh; called once, before anything reads it.
   static func write() {
+    // `--demo-folder`: its notes are the demo's, left as they are.
+    guard !usesOwnFolder else { return }
     let fileManager = FileManager.default
     try? fileManager.removeItem(at: root)
     // The sample notes but their start note, which only makes sense once they're added from the app.
