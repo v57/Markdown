@@ -26,6 +26,7 @@
     public var commands: MarkdownEditorCommands?
     var loadsRemoteImages = false
     var onRemoteImagesBlocked: (@MainActor (Bool) -> Void)?
+    var barInsets = EdgeInsets()
 
     @State private var draft = ""
     @State private var loaded = false
@@ -61,6 +62,14 @@
       var copy = self
       copy.loadsRemoteImages = loads
       copy.onRemoteImagesBlocked = onBlocked
+      return copy
+    }
+
+    /// The heights of the host's bars (a GeometryReader's `safeAreaInsets` around an editor that ignores the safe area),
+    /// as on Apple platforms. Here the text stays between them instead of scrolling under them.
+    public func underBars(_ insets: EdgeInsets) -> Self {
+      var copy = self
+      copy.barInsets = insets
       return copy
     }
 
@@ -104,6 +113,8 @@
             .padding(.vertical, metrics.textContainerInsetHeight)
         }
       }
+      .padding(.top, barInsets.top)
+      .padding(.bottom, barInsets.bottom)
       .environment(\.openURL, OpenURLAction { url in
         if onOpenURL?(url) == true { return .handled }
         return MarkdownLinkPolicy.action(for: url) == .open ? .systemAction : .discarded
