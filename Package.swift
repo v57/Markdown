@@ -46,7 +46,7 @@ let package = Package(
       swiftSettings: [.enableUpcomingFeature("ApproachableConcurrency")], ),
   ])
 
-#if os(Windows) || os(Linux)
+#if os(Windows) || os(Linux) || V57_ANDROID
 // Off Apple platforms SwiftUI is v57/SwiftUI's (MarkdownMetrics and the portable editor use it). Only here: on Apple
 // platforms v57/SwiftUI (with its swift-syntax) stays out of the package graph Xcode resolves.
 package.dependencies += [v57("SwiftUI")]

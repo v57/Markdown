@@ -51,7 +51,7 @@ let package = Package(
       ])
   ])
 
-#if os(Windows) || os(Linux)
+#if os(Windows) || os(Linux) || V57_ANDROID
 // Off Apple platforms SwiftUI and SwiftData are v57/SwiftUI's. Only here: on Apple platforms the app uses Apple's
 // SwiftUI, and v57/SwiftUI (with its swift-syntax) stays out of the package graph Xcode resolves.
 package.dependencies += [v57("SwiftUI")]
@@ -93,5 +93,13 @@ package.targets.append(
     name: "MarkdownEditor", dependencies: ["MarkdownApp", .product(name: "SwiftUI", package: "SwiftUI")],
     swiftSettings: appSettings))
 package.products.append(.executable(name: "MarkdownEditor", targets: ["MarkdownEditor"]))
+#elseif V57_ANDROID
+// On Android the app is a shared library the Kotlin host loads (SwiftUI's Android/scripts/build-app --package-path
+// <this folder> --product MarkdownAndroid).
+package.targets.append(
+  .target(
+    name: "MarkdownEditor", dependencies: ["MarkdownApp", .product(name: "SwiftUI", package: "SwiftUI")],
+    swiftSettings: appSettings))
+package.products.append(.library(name: "MarkdownAndroid", type: .dynamic, targets: ["MarkdownEditor"]))
 #endif
 #endif
