@@ -333,14 +333,18 @@ import VaultKit
     let previous = removals
     let task = Task { [weak self] in
       await previous?.value
+      // The notes folder's last notes going at once would read as a folder that vanished, and come back.
+      NotesMirror.willRemove(url)
       do {
         try await Self.discard(url, permanently: permanently, timeout: Self.removalTimeout)
       } catch {
         self?.error = error.localizedDescription
       }
+      let isGone = !FileManager.default.fileExists(atPath: url.path)
+      if !isGone { NotesMirror.didNotRemove(url) }
       guard let self else { return }
       // Gone or not, the sidebar shows what's on disk.
-      if !FileManager.default.fileExists(atPath: url.path) { navigator.forget(under: url) }
+      if isGone { navigator.forget(under: url) }
       library.reload()
     }
     removals = task
