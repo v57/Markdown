@@ -32,6 +32,9 @@
     @State private var loaded = false
     @State private var selection: TextSelection?
     @State private var editor = EditorTextView()
+    #if os(Android)
+      @State private var webPictures = PortableWebPictures()
+    #endif
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -110,6 +113,35 @@
       return blocking
     }
 
+    /// What the source's look depends on besides the text.
+    private func highlightingID(_ metrics: MarkdownMetrics) -> [CGFloat] {
+      var id = [metrics.bodyFontSize, colorScheme == .dark ? 1 : 0]
+      #if os(Android)
+        id += [CGFloat(webPictures.version), loadsRemoteImages ? 1 : 0]
+      #endif
+      return id
+    }
+
+    /// The resolver of the source being edited: web images are the files they were loaded into, once they may load.
+    private func editingResolver(_ text: String) -> MarkdownURLResolver {
+      #if os(Android)
+        guard loadsRemoteImages else { return resolver }
+        webPictures.text = text
+        var loading = resolver
+        let resolveImage = resolver.resolveImage, pictures = webPictures
+        loading.resolveImage = { source in
+          guard let url = resolveImage(source), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+            return resolveImage(source)
+          }
+          // The text is styled on the main thread.
+          return MainActor.assumeIsolated { pictures.file(for: url, written: source) }
+        }
+        return loading
+      #else
+        return resolver
+      #endif
+    }
+
     /// Whether the text holds an image from the web (a Markdown image or an `<img>` with an http(s) source).
     static func hasRemoteImage(_ text: String) -> Bool {
       text.range(of: #"!\[[^\]]*\]\(\s*<?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
@@ -130,8 +162,8 @@
             .font(.system(size: metrics.bodyFontSize + Self.fontGrowth, design: Self.fontDesign))
             .lineSpacing(metrics.bodyLineSpacing)
             .textEditorStyle(.plain)
-            .textEditorHighlighting([metrics.bodyFontSize, colorScheme == .dark ? 1 : 0]) { [metrics, isDark = colorScheme == .dark, resolver] in
-              PortableMarkdownHighlighter.runs($0, metrics: metrics, isDark: isDark, resolver: resolver)
+            .textEditorHighlighting(highlightingID(metrics)) { [metrics, isDark = colorScheme == .dark] in
+              PortableMarkdownHighlighter.runs($0, metrics: metrics, isDark: isDark, resolver: editingResolver($0))
             }
             .focused($focused)
             .padding(.horizontal, metrics.textContainerInsetWidth)
