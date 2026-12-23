@@ -123,6 +123,9 @@ public struct MarkdownMetrics: Sendable {
   public static var standard: MarkdownMetrics {
     #if os(iOS) || os(visionOS)
       MarkdownMetrics().scaled(toBodyFontSize: UIFont.preferredFont(forTextStyle: .body).pointSize)
+    #elseif os(Android)
+      // The body size there at the system's standard font size; the editor scales it with the setting.
+      MarkdownMetrics().scaled(toBodyFontSize: 17)
     #else
       MarkdownMetrics()
     #endif
