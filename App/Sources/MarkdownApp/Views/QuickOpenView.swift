@@ -167,7 +167,7 @@ struct QuickOpenView: View {
         id: "welcome", section: "Commands", title: "Welcome to Markdown", subtitle: nil,
         systemImage: "hand.wave", hue: .gray, shortcut: "⇧⌘1", action: .command(.welcome)),
     ]
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       for index in all.indices { all[index].shortcut = nil }
     #endif
     guard !query.isEmpty else { return all }

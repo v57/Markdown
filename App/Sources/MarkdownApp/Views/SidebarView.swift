@@ -193,7 +193,7 @@ struct SidebarView: View {
             Button("Choose Notes Folder…", systemImage: "folder.badge.gearshape") { chooseNotesFolder() }
               .kitMenuPreview("Picks the folder your notes are kept in.")
           }
-        #elseif os(iOS)
+        #elseif os(iOS) || os(Android)
           Divider()
           Button("Privacy…", systemImage: "hand.raised") { showsPrivacy = true }
         #endif

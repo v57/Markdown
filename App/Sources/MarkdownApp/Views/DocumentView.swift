@@ -45,7 +45,7 @@ struct DocumentView: View {
   /// A link waiting for the reader's go-ahead (security audit H4).
   @State private var linkRequest: MarkdownLinkRequest?
   @State private var showsMoreMenu = false
-  #if os(iOS)
+  #if os(iOS) || os(Android)
     @State private var isKeyboardShown = false
     @State private var showsTextStyles = false
   #endif
@@ -101,21 +101,14 @@ struct DocumentView: View {
       }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+      #endif
+      #if os(iOS) || os(Android)
         // The editor is UIKit, which SwiftUI's keyboard toolbar doesn't reach: the
         // formatting bar floats above the keyboard instead.
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if isShowingDocument, isEditing, isKeyboardShown { formattingBar }
         }
-        .task {
-          for await _ in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {
-            withAnimation(.kit) { isKeyboardShown = true }
-          }
-        }
-        .task {
-          for await _ in NotificationCenter.default.notifications(named: UIResponder.keyboardWillHideNotification) {
-            withAnimation(.kit) { isKeyboardShown = false }
-          }
-        }
+        .onKitKeyboardChange { shown in withAnimation(.kit) { isKeyboardShown = shown } }
       #elseif os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if isShowingDocument, isEditing { quickActionsBar }
@@ -358,7 +351,7 @@ struct DocumentView: View {
     }
   #endif
 
-  #if os(iOS)
+  #if os(iOS) || os(Android)
     /// Above the keyboard: the other text styles and blocks, the toggles for the selected lines, and a button that puts
     /// the keyboard away.
     private var formattingBar: some View {
@@ -395,7 +388,7 @@ struct DocumentView: View {
       Group {
         quickActions
         Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down") {
-          UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+          KitDevice.dismissKeyboard()
         }
       }
       .frame(maxWidth: .infinity, minHeight: 44)

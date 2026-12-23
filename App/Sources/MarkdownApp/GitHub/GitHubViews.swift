@@ -32,7 +32,7 @@ struct GitHubConnectView: View {
           "Repository", help: "owner/repository or a github.com address", systemImage: "globe", hue: .gray,
           field: TextField("owner/repository", text: $publicName)
             .autocorrectionDisabled()
-            #if os(iOS)
+            #if os(iOS) || os(Android)
               .textInputAutocapitalization(.never)
             #endif
             .onSubmit(addPublic))

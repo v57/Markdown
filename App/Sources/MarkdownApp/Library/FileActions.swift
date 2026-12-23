@@ -290,19 +290,19 @@ import VaultKit
 
   // MARK: - Delete
 
-  /// Moves the item to the Trash. On iOS, where an app's files may have no Trash, it
+  /// Moves the item to the Trash. On iOS and Android, where an app's files may have no Trash, it
   /// asks first (`deleting`) and `confirmDelete()` does the work.
   func delete(_ url: URL) {
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       deleting = url
     #else
       remove(url)
     #endif
   }
 
-  /// Moves several notes to the Trash at once, asking first on iOS like `delete(_:)`.
+  /// Moves several notes to the Trash at once, asking first on iOS and Android like `delete(_:)`.
   func delete(_ urls: [URL]) {
-    #if os(iOS)
+    #if os(iOS) || os(Android)
       deletingSeveral = urls
     #else
       urls.forEach { remove($0) }
