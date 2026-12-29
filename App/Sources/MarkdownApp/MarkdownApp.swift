@@ -2,6 +2,7 @@ import ComponentKit
 import MarkdownKit
 import SwiftUI
 import VaultKit
+import VaultUI
 
 #if (os(macOS) && DIRECT_DISTRIBUTION) || os(Windows)
   import UpdateKit
@@ -48,6 +49,7 @@ public struct MarkdownApp: App {
       ScreenshotDemo.write()
     } else {
       Vault.shared.startSync()
+      VaultInterface.follow()
     }
     ScreenshotDemo.prepareCapture()
   }

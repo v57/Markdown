@@ -36,6 +36,7 @@ struct SidebarView: View {
   @State private var showsNotesMenu = false
   /// iPhone and iPad have no Settings window: the notes menu opens Privacy.
   @State private var showsPrivacy = false
+  @State private var showsInterface = false
   @KitStorage(NoteSort.key, store: ScreenshotDemo.settings) private var sortsByTitle = false
   #if os(macOS) || os(Windows)
     @Environment(NotePreferences.self) private var preferences
@@ -96,6 +97,7 @@ struct SidebarView: View {
     .modifier(PlaceNotesLoader(list: list, folders: folders))
     .modifier(NoteSearchLoader(list: list, folders: folders))
     .kitSheet(isPresented: $window.isConnectingGitHub) { GitHubConnectView() }
+    .kitInterfaceSheet(isPresented: $showsInterface)
     .kitSheet(isPresented: $showsPrivacy) {
       KitSheet(title: "Privacy", systemImage: "hand.raised", hue: .blue, onClose: { showsPrivacy = false }) {
         VaultICloudCard()
@@ -196,6 +198,9 @@ struct SidebarView: View {
         #elseif os(iOS) || os(Android)
           Divider()
           Button("Privacy…", systemImage: "hand.raised") { showsPrivacy = true }
+        #endif
+        #if !os(macOS)
+          Button("Sounds & Motion…", systemImage: "speaker.wave.2") { showsInterface = true }
         #endif
       }
       .disabled(notes.url == nil)
