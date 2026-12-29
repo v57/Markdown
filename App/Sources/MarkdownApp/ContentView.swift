@@ -55,6 +55,7 @@ struct ContentView: View {
           .kitSidebarToggle(columnVisibility: $columns, isOn: idiom != .phone)
       }
     }
+    .kitPageHue(.accent)
     // Screenshots: every sidebar row built when the scene is ready, not a few a frame as they near the screen.
     .kitLazyLoading(!ScreenshotDemo.isOn)
     .kitPaletteOverlay(isPresented: $window.isQuickOpenShown) { QuickOpenView(perform: perform) }

@@ -138,6 +138,9 @@
       scroll.hasHorizontalScroller = false
       scroll.autohidesScrollers = true
       scroll.borderType = .noBorder
+      // The host's ground, and the page's light on it, show behind the text (as on iPhone).
+      scroll.drawsBackground = false
+      textView.drawsBackground = false
       scroll.documentView = textView
       applyBarInsets(scroll)
       scrollToAnchorIfNeeded(textView, coordinator: context.coordinator)

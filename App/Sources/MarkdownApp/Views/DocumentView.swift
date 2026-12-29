@@ -61,6 +61,10 @@ struct DocumentView: View {
     case failed(file: URL, message: String)
   }
 
+  /// What the pane shows, for its page change: the note, or the folder whose README it is. Its text comes a moment
+  /// later.
+  private var page: AnyHashable { navigator.selection.map { AnyHashable($0) } ?? AnyHashable(navigator.item) }
+
   /// Re-loads when the selection changes (or, with none, the listed folder), or the
   /// library reloads.
   private struct LoadKey: Equatable {
@@ -71,6 +75,7 @@ struct DocumentView: View {
 
   var body: some View {
     contentView
+      .kitPageChange(page)
       .kitPane(.content)
       .kitConfirmation(
         linkTitle, isPresented: Binding(get: { linkRequest != nil }, set: { if !$0 { linkRequest = nil } }),
