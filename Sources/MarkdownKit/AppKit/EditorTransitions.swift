@@ -10,11 +10,13 @@
   extension EditorTextView {
     /// Reduce Motion keeps the crossfades (they do not move anything) and drops the pop.
     static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// Whether the editor's changes are shown moving at all: an app with a switch for its animations sets it.
+    public static var animatesChanges = true
 
     /// Runs `change`, then crossfades `rect` (view coordinates) from how it looked before.
     func crossfade(_ rect: CGRect, duration: TimeInterval = 0.2, _ change: () -> Void) {
       let rect = rect.intersection(visibleRect).integral
-      guard window != nil, !rect.isEmpty, let rep = bitmapImageRepForCachingDisplay(in: rect)
+      guard Self.animatesChanges, window != nil, !rect.isEmpty, let rep = bitmapImageRepForCachingDisplay(in: rect)
       else {
         change()
         return

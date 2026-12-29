@@ -1,4 +1,5 @@
 import ComponentKit
+import MarkdownKit
 import SwiftData
 import SwiftUI
 import VaultKit
@@ -42,6 +43,12 @@ struct MarkdownWindow: View {
   private func content(_ vault: Vault) -> some View {
     ContentView(vault: vault)
       .modelContainer(AccountStorage.sidebarStore(for: vault))
+      #if os(macOS)
+        // The editor's own crossfades, which AppKit runs, follow Settings ▸ Sounds & Motion.
+        .onChange(of: KitInterface.shared.animates, initial: true) { _, animates in
+          EditorTextView.animatesChanges = animates
+        }
+      #endif
   }
 
   /// Opens Settings ▸ Accounts (on the Mac), or the accounts over the window.
