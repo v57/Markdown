@@ -1,3 +1,4 @@
+import ComponentKit
 import Foundation
 import Observation
 import VaultKit
@@ -121,6 +122,7 @@ import VaultKit
   /// to a plain file. The file keeps its place; the editor follows it.
   func setEncrypted(_ url: URL, _ encrypted: Bool) {
     guard NoteFiles.isEncrypted(url) != encrypted else { return }
+    KitSound.play(encrypted ? .lock : .unlock)
     willChangeFiles()
     let name = EncryptedNote.url(for: url, encrypted: encrypted).lastPathComponent
     let target = Self.availableURL(for: name, in: url.deletingLastPathComponent(), isDirectory: false)
