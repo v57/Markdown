@@ -794,10 +794,18 @@
 
     // MARK: - Lifecycle / appearance
 
+    /// The next window it comes into brings up the keyboard: a page that changes puts its views into the window a
+    /// moment after they are made, and a focus asked for in between was lost.
+    var takesFocusInWindow = false
+
     public override func didMoveToWindow() {
       super.didMoveToWindow()
       if window != nil {
         EditorTextView.live = self
+        if takesFocusInWindow {
+          takesFocusInWindow = false
+          DispatchQueue.main.async { self.becomeFirstResponder() }
+        }
       }
     }
 

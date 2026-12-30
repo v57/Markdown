@@ -131,7 +131,7 @@
       context.coordinator.appliedText = text
       scrollToAnchorIfNeeded(controller.textView, coordinator: context.coordinator)
       if startsEditing {
-        DispatchQueue.main.async { controller.textView.becomeFirstResponder() }
+        controller.textView.takesFocusInWindow = true
       }
       return controller
     }

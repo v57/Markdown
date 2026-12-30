@@ -145,7 +145,7 @@
       applyBarInsets(scroll)
       scrollToAnchorIfNeeded(textView, coordinator: context.coordinator)
       if startsEditing {
-        DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+        textView.takesFocusInWindow = true
       }
       return scroll
     }

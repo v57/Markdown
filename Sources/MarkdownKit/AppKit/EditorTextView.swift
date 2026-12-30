@@ -915,6 +915,10 @@
       super.moveDownAndModifySelection(sender)
     }
 
+    /// The next window it comes into gives it the keyboard focus: a page that changes puts its views into the window a
+    /// moment after they are made, and a focus asked for in between was lost.
+    var takesFocusInWindow = false
+
     public override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       if window != nil {
@@ -934,8 +938,9 @@
         }
         loadVisibleImages()
         // Take focus only when nothing else in the window has it — never steal it from
-        // a host's own fields.
-        if let window, window.firstResponder == nil || window.firstResponder === window {
+        // a host's own fields — unless the host asked for it (`startsEditing`).
+        if let window, takesFocusInWindow || window.firstResponder == nil || window.firstResponder === window {
+          takesFocusInWindow = false
           window.makeFirstResponder(self)
         }
       }
