@@ -34,6 +34,8 @@ struct DocumentView: View {
   #endif
   /// What was selected when the saver's file opened.
   @State private var selectedOnOpen: URL?
+  /// Whether this pane has shown a page yet: the first note has none before it to keep.
+  @State private var hasLoaded = false
   @State private var showsSaveError = false
   @State private var isPickingFolder = false
   @State private var commands = MarkdownEditorCommands()
@@ -55,15 +57,22 @@ struct DocumentView: View {
 
   private enum Content: Equatable {
     case empty
-    case loading
+    /// A note that takes a moment to read, or the first one.
+    case loading(file: URL)
     case document(file: URL, text: String)
     case noReadme(folder: URL)
     case failed(file: URL, message: String)
   }
 
-  /// What the pane shows, for its page change: the note, or the folder whose README it is. Its text comes a moment
-  /// later.
-  private var page: AnyHashable { navigator.selection.map { AnyHashable($0) } ?? AnyHashable(navigator.item) }
+  /// What the pane shows, for its page change. By the content, not the selection: the note before stays until the next
+  /// one is read, and the page changes once, with its text.
+  private var page: AnyHashable {
+    switch content {
+    case .empty: AnyHashable(navigator.item)
+    case .loading(let file), .document(let file, _), .failed(let file, _): AnyHashable(file)
+    case .noReadme(let folder): AnyHashable(folder)
+    }
+  }
 
   /// Re-loads when the selection changes (or, with none, the listed folder), or the
   /// library reloads.
@@ -75,7 +84,6 @@ struct DocumentView: View {
 
   var body: some View {
     contentView
-      .kitPageChange(page)
       .kitPane(.content)
       .kitConfirmation(
         linkTitle, isPresented: Binding(get: { linkRequest != nil }, set: { if !$0 { linkRequest = nil } }),
@@ -104,6 +112,8 @@ struct DocumentView: View {
           }
         }
       }
+      // Round the toolbar: its words change with the note's, and the tools both pages have slide to their places.
+      .kitPageChange(page)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -193,11 +203,9 @@ struct DocumentView: View {
               .ignoresSafeArea(.container, edges: .vertical)
           }
           .id(file)
-          .onAppear { words.count(text, now: true) }
         #else
           editor(file: file, text: text)
             .id(file)
-            .onAppear { words.count(text, now: true) }
         #endif
       }
       // The note scrolls on under the banner too.
@@ -245,6 +253,8 @@ struct DocumentView: View {
       text: text, resolver: .relative(to: file, root: library.root(of: file, roots: roots)),
       isReadOnly: !isEditing, anchor: navigator.anchor,
       onChange: { [saver, words] text in
+        // The note before may still say what it was typing while the next one opens: that isn't the next one's text.
+        guard saver.file == file else { return }
         saver.edited(text)
         words.count(text)
       },
@@ -464,7 +474,9 @@ struct DocumentView: View {
 
   private func load() async {
     saver.flush()  // the previous document's pending edits
-    discardEmptyNote(keeping: navigator.selection)
+    let discarded = discardEmptyNote(keeping: navigator.selection)
+    let hasPage = hasLoaded
+    hasLoaded = true
     let file: URL
     if let selection = navigator.selection {
       if FolderLibrary.isDirectory(selection) {
@@ -483,11 +495,21 @@ struct DocumentView: View {
       content = .empty
       return
     }
-    if case .document(let shown, _) = content, shown != file { content = .loading }
-    if case .empty = content { content = .loading }
+    // The page before stays while the note is read (a few milliseconds), so the page and its toolbar change once: with
+    // nothing between them both flashed empty. A slow read says what it opens. A new note, or a place in one, can't
+    // wait: the caret and the scroll position would go to the note before.
+    let keepsPage = hasPage && !discarded && !navigator.startsEditing && navigator.anchor == nil
+    if !keepsPage { showLoading(file) }
+    let slow = Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      if !Task.isCancelled { showLoading(file) }
+    }
+    defer { slow.cancel() }
     do {
-      let text = try await Task.detached(priority: .userInitiated) {
-        try Self.read(file)
+      let (text, count) = try await Task.detached(priority: .userInitiated) {
+        let text = try Self.read(file)
+        // A long note opens before its words are counted.
+        return (text, text.utf8.count < 200_000 ? WordCounter.words(in: text) : nil)
       }.value
       guard !Task.isCancelled else { return }
       // Our own save read back (a reload after editing): keep the editor as it is —
@@ -497,6 +519,8 @@ struct DocumentView: View {
       }
       saver.open(file, text: text)
       selectedOnOpen = navigator.selection
+      // One for each note: the page before keeps its own count until it goes.
+      words = WordCounter(text, count: count)
       content = .document(file: file, text: text)
     } catch {
       guard !Task.isCancelled else { return }
@@ -504,14 +528,23 @@ struct DocumentView: View {
     }
   }
 
+  private func showLoading(_ file: URL) {
+    switch content {
+    case .document(let shown, _) where shown != file: content = .loading(file: file)
+    case .empty, .loading: content = .loading(file: file)
+    default: break
+    }
+  }
+
   /// The note just left goes when it has no text, unless it's pinned (Shell does the same with its notes). A new note
   /// stays while it's the selected one: this runs when the selection moves on, or for the next new note. A README shown
   /// for its folder was never selected, so it stays.
-  private func discardEmptyNote(keeping selection: URL? = nil) {
+  @discardableResult private func discardEmptyNote(keeping selection: URL? = nil) -> Bool {
     saver.flush()
     guard let file = saver.file, file == selectedOnOpen, file != selection, saver.isEmpty, !preferences.isPinned(file)
-    else { return }
+    else { return false }
     actions.discardEmptyNote(file)
+    return true
   }
 
   /// UTF-8 first (what markdown nearly always is), else whatever encoding Foundation
@@ -757,10 +790,16 @@ private struct SaveFollower: ViewModifier {
   private(set) var title: String?
   @ObservationIgnored private var task: Task<Void, Never>?
 
+  init() {}
+
+  /// A note just opened: named and counted with its text. Without a `count` (a long note) it follows.
+  init(_ text: String, count: Int?) {
+    setTitle(from: text)
+    if let count { value = count } else { self.count(text, now: true) }
+  }
+
   func count(_ text: String, now: Bool = false) {
     task?.cancel()
-    // A note just opened is named at once, not after the previous one's name for a moment.
-    if now { setTitle(from: text) }
     task = Task {
       if !now { try? await Task.sleep(for: .milliseconds(400)) }
       guard !Task.isCancelled else { return }
@@ -777,7 +816,7 @@ private struct SaveFollower: ViewModifier {
     if title != self.title { self.title = title }
   }
 
-  nonisolated private static func words(in text: String) -> Int {
+  nonisolated static func words(in text: String) -> Int {
     var count = 0
     var inWord = false
     let scalars = Array(text.unicodeScalars)
